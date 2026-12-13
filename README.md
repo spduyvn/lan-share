@@ -8,13 +8,13 @@ Gửi file giữa laptop Windows và điện thoại Android trong cùng mạng 
 2. Ở máy gửi: bấm **Tìm** (hoặc nhập IP), nhập PIN **của máy nhận**, rồi chọn file. Laptop kéo thả được. Điện thoại hiện sẵn thư viện ảnh/video (sau khi bạn cấp quyền), có nút **File khác** và nhận file từ menu **Chia sẻ**; luôn hỏi lại trước khi gửi.
 3. File nhận được nằm trong `Downloads\LanShare` (laptop) và `Download/LanShare` (điện thoại).
 
-## Không tìm thấy laptop?
+## Trên Windows
 
-Windows có thể đã âm thầm chặn app. Chạy `allow-firewall.ps1` (nằm cạnh `LanShare.exe`) bằng quyền Administrator:
-
-```powershell
-Start-Process powershell -Verb RunAs -ArgumentList "-ExecutionPolicy Bypass -File `"$PWD\allow-firewall.ps1`""
-```
+- Lần chạy đầu app hỏi có muốn **cài vào máy** (`%LOCALAPPDATA%\Programs\LanShare`), tạo lối tắt và **mở tường lửa** (chỉ cho máy trong mạng nội bộ, cần quyền quản trị). Mở lại bằng nút **Cài đặt...**
+- Nếu tường lửa đang chặn, app hiện nút đỏ để mở.
+- Xem file đã nhận ngay trong app, chọn thư mục lưu (tạo mới được).
+- **Đổi PIN** thủ công hoặc tự đổi sau 10 phút / 1 giờ / 1 ngày / mỗi lần mở app. PIN đổi thì máy gửi phải nhập PIN mới.
+- Gỡ: xoá thư mục cài và các lối tắt.
 
 ## Giới hạn
 

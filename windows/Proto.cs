@@ -17,6 +17,8 @@ public static class Proto
     const int MaxFails = 5;
     static int fails;
 
+    public static void ResetFails() { fails = 0; }
+
     public static void Send(string host, int port, int pin, string path, Action<int> progress)
     {
         using (var file = File.OpenRead(path))

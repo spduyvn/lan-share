@@ -16,8 +16,9 @@ New-Item -ItemType Directory -Force $dist, "$tmp\classes", "$tmp\dex" | Out-Null
 # Windows
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 Invoke-Tool $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$dist\LanShare.exe" `
-    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll `
-    "$root\windows\LanShare.cs" "$root\windows\Proto.cs"
+    "/win32icon:$root\windows\icon.ico" "/win32manifest:$root\windows\app.manifest" `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:Microsoft.CSharp.dll `
+    "$root\windows\LanShare.cs" "$root\windows\Proto.cs" "$root\windows\Setup.cs" "$root\windows\Shell.cs"
 
 # Android
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
@@ -43,7 +44,5 @@ if (-not (Test-Path $keystore)) {
 Invoke-Tool "$bt\apksigner.bat" sign --ks $keystore --ks-pass pass:android --v4-signing-enabled false `
     --out "$dist\LanShare.apk" "$tmp\aligned.apk"
 Invoke-Tool "$bt\apksigner.bat" verify "$dist\LanShare.apk"
-
-Copy-Item "$root\windows\allow-firewall.ps1" $dist
 
 Get-ChildItem $dist | Select-Object Name, Length
