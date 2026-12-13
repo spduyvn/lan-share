@@ -22,10 +22,17 @@ Gửi file giữa laptop Windows và điện thoại Android trong cùng mạng 
 - Đổi PIN thủ công hoặc theo giờ, giống bản Windows (chỉ đổi theo giờ khi app đang mở).
 - Nút **Giao diện**: theo hệ thống, sáng hoặc tối.
 
+## Thiết bị đã lưu
+
+Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau **cả hai chiều**: chọn thiết bị trong danh sách rồi gửi, không cần PIN, kể cả khi PIN đã đổi. Nút **Tìm** tự cập nhật IP mới của máy đã lưu. Bỏ lưu: nút **Quên** (Windows) hoặc giữ tên thiết bị (Android) — làm trên máy nào thì máy đó không còn tin máy kia.
+
+Cả hai máy phải dùng bản 4.0 trở lên.
+
 ## Giới hạn
 
 - Điện thoại chỉ nhận file khi app đang mở trên màn hình.
 - Android 10 trở lên.
+- Khoá ghép đôi được gửi một lần dạng không mã hoá lúc nhập PIN; chỉ ghép đôi trên mạng tin cậy.
 - PIN chỉ chặn gửi nhầm/gửi bậy; dữ liệu **không mã hoá**. Chỉ dùng trên mạng nhà hoặc mạng tin cậy.
 
 ## Build

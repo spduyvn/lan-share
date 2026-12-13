@@ -49,6 +49,8 @@ public class MainActivity extends Activity {
     private final Handler clock = new Handler(Looper.getMainLooper());
     private final Runnable tick = this::tick;
     private TextView pinView, intervalView;
+    private LinearLayout saved;
+    private Peers book;
     private volatile long lastReceive;
     private final AtomicInteger receiving = new AtomicInteger();
     /** File nhận từ menu Chia sẻ hoặc nút "File khác", chờ gửi. */
@@ -89,7 +91,14 @@ public class MainActivity extends Activity {
         prefs = getPreferences(MODE_PRIVATE);
         pin = prefs.getInt("pin", 0);
         if (pin == 0 || (state == null && prefs.getInt("interval", 0) == -1) || due()) newPin();
+        try {
+            book = new Peers(new File(getFilesDir(), "peers.txt"), Build.MODEL);
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        prefs.edit().remove("peerPin").apply(); // bản cũ lưu PIN, giờ dùng khoá ghép đôi
         buildUi();
+        book.onChanged(() -> runOnUiThread(this::showPeers));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         // Không có khoá này nhiều máy Android bỏ qua gói broadcast, laptop sẽ không tìm thấy
@@ -217,13 +226,19 @@ public class MainActivity extends Activity {
 
         LinearLayout target = card(root);
         target.addView(caption("GỬI ĐẾN"));
+        saved = row();
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.addView(saved);
+        target.addView(strip);
         LinearLayout peer = row();
         host = input("IP máy nhận", InputType.TYPE_CLASS_PHONE, "host");
-        peerPin = input("PIN máy nhận", InputType.TYPE_CLASS_NUMBER, "peerPin");
+        peerPin = input("PIN (lần đầu)", InputType.TYPE_CLASS_NUMBER, "peerPin");
         peer.addView(host, size(0, -2, 3));
         peer.addView(peerPin, size(0, -2, 2));
         peer.addView(button("Tìm", false, v -> new Thread(this::discover).start()), size(-2, dp(42), 0));
         target.addView(peer);
+        showPeers();
 
         LinearLayout filters = row();
         filters.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -297,6 +312,36 @@ public class MainActivity extends Activity {
         setContentView(root);
         shownNight = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         showTab(Gallery.ALL);
+    }
+
+    /** Thiết bị đã lưu: chạm để chọn, giữ để quên. */
+    private void showPeers() {
+        saved.removeAllViews();
+        String current = host == null ? "" : host.getText().toString().trim();
+        for (Peers.Peer peer : book.all()) {
+            TextView item = chip(peer.name, v -> {
+                host.setText(peer.ip);
+                peerPin.setText("");
+                showPeers();
+            });
+            item.setBackground(rounded(peer.ip.equals(current) ? R.color.soft : R.color.bg, 18));
+            item.setOnLongClickListener(v -> {
+                new AlertDialog.Builder(this).setTitle("Quên " + peer.name + "?")
+                        .setMessage("Hai máy sẽ phải nhập PIN lại.")
+                        .setPositiveButton("Quên", (d, w) -> {
+                            try {
+                                book.forget(peer.id);
+                            } catch (IOException e) {
+                                say("Lỗi: " + e.getMessage());
+                            }
+                        })
+                        .setNegativeButton("Huỷ", null).show();
+                return true;
+            });
+            LinearLayout.LayoutParams space = size(-2, -2, 0);
+            space.setMargins(0, dp(6), dp(6), 0);
+            saved.addView(item, space);
+        }
     }
 
     private void showTab(int filter) {
@@ -541,15 +586,15 @@ public class MainActivity extends Activity {
         String target = host.getText().toString().trim();
         String code = peerPin.getText().toString().trim();
         if (files.isEmpty() || sending) return;
-        if (target.isEmpty() || !code.matches("\\d{1,9}")) {
-            say("Nhập IP và PIN của máy nhận rồi bấm Gửi");
+        if (target.isEmpty() || !code.matches("\\d{0,9}")) {
+            say("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận");
             return;
         }
         String total = bytes > 0 ? " (" + android.text.format.Formatter.formatFileSize(this, bytes) + ")" : "";
         new AlertDialog.Builder(this)
                 .setTitle("Gửi " + files.size() + " file" + total + "?")
                 .setMessage("Máy nhận: " + target)
-                .setPositiveButton("Gửi", (d, w) -> sendAll(target, Integer.parseInt(code), files))
+                .setPositiveButton("Gửi", (d, w) -> sendAll(target, code.isEmpty() ? 0 : Integer.parseInt(code), files))
                 .setNegativeButton("Huỷ", (d, w) -> {
                     pending.clear();
                     updateSend();
@@ -558,7 +603,7 @@ public class MainActivity extends Activity {
     }
 
     private void sendAll(String target, int code, List<Uri> files) {
-        prefs.edit().putString("host", target).putString("peerPin", String.valueOf(code)).apply();
+        prefs.edit().putString("host", target).apply();
         sending = true;
         updateSend();
         new Thread(() -> {
@@ -577,6 +622,8 @@ public class MainActivity extends Activity {
                 sending = false;
                 // Lỗi thì giữ nguyên lựa chọn để bấm Gửi lại
                 if (all) {
+                    peerPin.setText(""); // đã ghép đôi, không cần PIN nữa
+                    showPeers();
                     pending.removeAll(files);
                     gallery.clearSelection();
                 }
@@ -600,7 +647,7 @@ public class MainActivity extends Activity {
         String sendingText = "Đang gửi " + order + ": " + name;
         runOnUiThread(() -> status.setText(sendingText));
         try (InputStream in = getContentResolver().openInputStream(uri)) {
-            Proto.send(target, Proto.TCP_PORT, code, name, size, in, this::progress);
+            Proto.send(target, Proto.TCP_PORT, code, name, size, in, book, this::progress);
         }
     }
 
@@ -637,7 +684,7 @@ public class MainActivity extends Activity {
                 new Thread(() -> {
                     receiving.incrementAndGet();
                     try {
-                        say("Đã nhận " + Proto.receive(client, pin, new Downloads(), this::progress));
+                        say("Đã nhận " + Proto.receive(client, pin, new Downloads(), book, this::progress));
                         runOnUiThread(this::loadGallery);
                     } catch (Exception e) {
                         say("Lỗi: " + e.getMessage());
@@ -669,7 +716,7 @@ public class MainActivity extends Activity {
     private void answerDiscovery() {
         try {
             discovery = new DatagramSocket(Proto.UDP_PORT);
-            byte[] reply = ("LANSHARE!" + Build.MODEL).getBytes(StandardCharsets.UTF_8);
+            byte[] reply = ("LANSHARE!" + book.myId + Build.MODEL).getBytes(StandardCharsets.UTF_8);
             while (!isDestroyed()) {
                 DatagramPacket packet = new DatagramPacket(new byte[64], 64);
                 discovery.receive(packet);
@@ -688,6 +735,7 @@ public class MainActivity extends Activity {
     private void discover() {
         say("Đang tìm...");
         Map<String, String> found = new LinkedHashMap<>();
+        String[] preferred = {null};
         byte[] question = "LANSHARE?".getBytes(StandardCharsets.UTF_8);
         for (InterfaceAddress local : localAddresses()) {
             if (local.getBroadcast() == null) continue;
@@ -709,8 +757,14 @@ public class MainActivity extends Activity {
                     DatagramPacket packet = new DatagramPacket(new byte[256], 256);
                     socket.receive(packet);
                     String answer = text(packet);
-                    if (answer.startsWith("LANSHARE!") && !packet.getAddress().equals(local.getAddress()))
-                        found.put(packet.getAddress().getHostAddress(), answer.substring(9));
+                    if (answer.startsWith("LANSHARE!") && answer.length() >= 41
+                            && !packet.getAddress().equals(local.getAddress())) {
+                        String ipText = packet.getAddress().getHostAddress();
+                        String id = answer.substring(9, 41);
+                        found.put(ipText, answer.substring(41));
+                        book.seen(id, answer.substring(41), ipText); // máy đã lưu đổi IP thì cập nhật
+                        if (book.key(id) != null) preferred[0] = ipText;
+                    }
                 }
             } catch (IOException ignored) { // hết thời gian chờ
             }
@@ -718,7 +772,10 @@ public class MainActivity extends Activity {
         for (Map.Entry<String, String> device : found.entrySet())
             say("Thấy " + device.getValue() + " (" + device.getKey() + ")");
         if (found.isEmpty()) say("Không thấy máy nào. Hãy mở app bên kia, hoặc nhập IP bằng tay.");
-        else runOnUiThread(() -> host.setText(found.keySet().iterator().next()));
+        else runOnUiThread(() -> {
+            host.setText(preferred[0] != null ? preferred[0] : found.keySet().iterator().next());
+            showPeers();
+        });
     }
 
     private void say(String text) {

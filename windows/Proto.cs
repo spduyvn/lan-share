@@ -1,13 +1,18 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-// Giao thức (big-endian), mỗi kết nối một file:
-//   "LS01" | int32 PIN | uint16 độ dài tên | tên UTF-8 | int64 kích thước
-//   <- 1 byte: 0 = gửi đi, 1 = sai PIN, 2 = bị khoá
-//   dữ liệu file
+// Giao thức (big-endian), mỗi kết nối một file. "chuỗi" = uint16 độ dài + UTF-8.
+//   -> "LS02" | 16 byte mã máy gửi | chuỗi tên máy gửi
+//   <- 16 byte ngẫu nhiên | 16 byte mã máy nhận | chuỗi tên máy nhận
+//   -> int32 PIN (0 = không có) | 32 byte HMAC-SHA256(khoá ghép đôi, ngẫu nhiên + mã máy gửi), 0 nếu chưa ghép
+//      | chuỗi tên file | int64 kích thước
+//   <- 1 byte: 0 = gửi đi, 1 = cần/sai PIN, 2 = bị khoá
+//      nếu 0: 1 byte có khoá mới hay không, rồi 16 byte khoá (khi vừa ghép bằng PIN)
+//   -> dữ liệu file
 //   <- 1 byte: 0 = đã lưu
 public static class Proto
 {
@@ -19,7 +24,7 @@ public static class Proto
 
     public static void ResetFails() { fails = 0; }
 
-    public static void Send(string host, int port, int pin, string path, Action<int> progress)
+    public static void Send(string host, int port, int pin, string path, Peers book, Action<int> progress)
     {
         using (var file = File.OpenRead(path))
         using (var client = new TcpClient())
@@ -29,17 +34,31 @@ public static class Proto
             client.EndConnect(connect);
             client.SendTimeout = client.ReceiveTimeout = Timeout;
             var net = client.GetStream();
+            var myId = Peers.Bytes(book.MyId);
 
-            var name = Encoding.UTF8.GetBytes(Path.GetFileName(path));
+            var hello = new MemoryStream();
+            hello.Write(Encoding.ASCII.GetBytes("LS02"), 0, 4);
+            hello.Write(myId, 0, 16);
+            WriteString(hello, book.MyName);
+            net.Write(hello.GetBuffer(), 0, (int)hello.Length);
+
+            var nonce = ReadFully(net, 16);
+            var id = Peers.Hex(ReadFully(net, 16));
+            var name = ReadString(net);
+            var key = book.Key(id);
+
             var head = new MemoryStream();
-            head.Write(Encoding.ASCII.GetBytes("LS01"), 0, 4);
             WriteBE(head, pin, 4);
-            WriteBE(head, name.Length, 2);
-            head.Write(name, 0, name.Length);
+            head.Write(key == null ? new byte[32] : Proof(key, nonce, myId), 0, 32);
+            WriteString(head, Path.GetFileName(path));
             WriteBE(head, file.Length, 8);
             net.Write(head.GetBuffer(), 0, (int)head.Length);
 
-            Check(net.ReadByte());
+            int status = net.ReadByte();
+            if (status == 1) throw new IOException(pin == 0 ? "Nhập PIN của " + name + " (chỉ cần lần đầu)" : "Sai PIN");
+            Check(status);
+            if (net.ReadByte() == 1) book.Save(id, name, host, ReadFully(net, 16));
+            else book.Seen(id, name, host);
             Copy(file, net, file.Length, progress);
             Check(net.ReadByte());
         }
@@ -47,31 +66,56 @@ public static class Proto
 
     static void Check(int status)
     {
-        if (status == 1) throw new IOException("Sai PIN");
-        if (status == 2) throw new IOException("Máy nhận đã khoá do sai PIN nhiều lần, hãy mở lại app bên đó");
-        if (status != 0) throw new IOException("Máy nhận ngắt kết nối");
+        if (status == 2) throw new IOException("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN hoặc mở lại app bên đó");
+        if (status != 0) throw new IOException("Máy nhận ngắt kết nối (hai bên cần cùng bản LanShare)");
+    }
+
+    static byte[] Proof(byte[] key, byte[] nonce, byte[] senderId)
+    {
+        var data = new byte[32];
+        nonce.CopyTo(data, 0);
+        senderId.CopyTo(data, 16);
+        using (var hmac = new System.Security.Cryptography.HMACSHA256(key)) return hmac.ComputeHash(data);
     }
 
     // Nhận một file vào thư mục dir, trả về đường dẫn đã lưu.
-    public static string Receive(TcpClient client, int pin, string dir, Action<int> progress)
+    public static string Receive(TcpClient client, int pin, string dir, Peers book, Action<int> progress)
     {
         using (client)
         {
             client.SendTimeout = client.ReceiveTimeout = Timeout;
             var net = client.GetStream();
-            if (Encoding.ASCII.GetString(ReadFully(net, 4)) != "LS01") throw new IOException("Kết nối lạ");
+            var from = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
+            if (Encoding.ASCII.GetString(ReadFully(net, 4)) != "LS02") throw new IOException("Kết nối lạ hoặc máy gửi dùng bản cũ");
+            var senderId = ReadFully(net, 16);
+            var sender = ReadString(net);
+            var id = Peers.Hex(senderId);
+
+            var nonce = Peers.Random(16);
+            var hello = new MemoryStream();
+            hello.Write(nonce, 0, 16);
+            hello.Write(Peers.Bytes(book.MyId), 0, 16);
+            WriteString(hello, book.MyName);
+            net.Write(hello.GetBuffer(), 0, (int)hello.Length);
+
             int got = (int)ReadBE(net, 4);
-            int nameLength = (int)ReadBE(net, 2);
-            var name = Encoding.UTF8.GetString(ReadFully(net, nameLength));
+            var proof = ReadFully(net, 32);
+            var name = ReadString(net);
             long size = ReadBE(net, 8);
 
-            if (fails >= MaxFails) { net.WriteByte(2); throw new IOException("Đã khoá do sai PIN nhiều lần, hãy mở lại app"); }
-            if (got != pin)
+            var key = book.Key(id);
+            bool trusted = key != null && Proof(key, nonce, senderId).SequenceEqual(proof);
+            if (!trusted)
             {
-                System.Threading.Interlocked.Increment(ref fails);
-                System.Threading.Thread.Sleep(1000);
-                net.WriteByte(1);
-                throw new IOException("Có máy gửi sai PIN");
+                if (got == 0) { net.WriteByte(1); throw new IOException(sender + " chưa được lưu, cần nhập PIN bên máy gửi"); }
+                if (fails >= MaxFails) { net.WriteByte(2); throw new IOException("Đã khoá do sai PIN nhiều lần, hãy đổi PIN"); }
+                if (got != pin)
+                {
+                    System.Threading.Interlocked.Increment(ref fails);
+                    System.Threading.Thread.Sleep(1000);
+                    net.WriteByte(1);
+                    throw new IOException("Có máy gửi sai PIN");
+                }
             }
             if (size < 0) throw new IOException("Kích thước không hợp lệ");
 
@@ -83,6 +127,18 @@ public static class Proto
                 using (var file = File.Create(part))
                 {
                     net.WriteByte(0);
+                    if (trusted)
+                    {
+                        book.Seen(id, sender, from);
+                        net.WriteByte(0);
+                    }
+                    else
+                    {
+                        var fresh = Peers.Random(16);
+                        book.Save(id, sender, from, fresh);
+                        net.WriteByte(1);
+                        net.Write(fresh, 0, 16);
+                    }
                     Copy(net, file, size, progress);
                 }
                 lock (typeof(Proto))
@@ -96,6 +152,15 @@ public static class Proto
             finally { if (File.Exists(part)) File.Delete(part); }
         }
     }
+
+    static void WriteString(Stream s, string text)
+    {
+        var data = Encoding.UTF8.GetBytes(text);
+        WriteBE(s, data.Length, 2);
+        s.Write(data, 0, data.Length);
+    }
+
+    static string ReadString(Stream s) { return Encoding.UTF8.GetString(ReadFully(s, (int)ReadBE(s, 2))); }
 
     public static string SafeName(string name)
     {

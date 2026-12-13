@@ -28,6 +28,8 @@ class LanShare : Form
     readonly Label pinLabel = new Label(), folderLabel = new Label(), emptyLabel = new Label();
     readonly ComboBox rotate = new ComboBox(), themeBox = new ComboBox();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
+    readonly ComboBox saved = new ComboBox();
+    Peers book;
     int theme;
     readonly ProgressBar bar = new ProgressBar();
     readonly ListBox log = new ListBox();
@@ -68,6 +70,7 @@ class LanShare : Form
 
     LanShare()
     {
+        book = new Peers(Path.Combine(Data, "peers.txt"), Environment.MachineName);
         LoadConfig();
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
@@ -131,23 +134,28 @@ class LanShare : Form
 
         Put(left, new Label { Tag = "line" }, 16, 220, 280, 1);
         Put(left, Caption("GỬI ĐẾN"), 16, 232, 200, 20);
-        Put(left, Hint("IP máy nhận"), 16, 258, 100, 22);
-        Put(left, host, 120, 255, 112, 26);
+        saved.DropDownStyle = ComboBoxStyle.DropDownList;
+        saved.FlatStyle = FlatStyle.Flat;
+        Put(left, saved, 16, 255, 216, 26);
+        var forget = Flat("Quên", false);
+        Put(left, forget, 238, 254, 58, 28);
+        Put(left, Hint("IP máy nhận"), 16, 292, 100, 22);
+        Put(left, host, 120, 289, 112, 26);
         var find = Flat("Tìm", false);
-        Put(left, find, 238, 254, 58, 28);
-        Put(left, Hint("PIN máy nhận"), 16, 292, 100, 22);
-        Put(left, peerPin, 120, 289, 176, 26);
+        Put(left, find, 238, 288, 58, 28);
+        Put(left, Hint("PIN (lần đầu)"), 16, 326, 100, 22);
+        Put(left, peerPin, 120, 323, 176, 26);
         var send = Flat("Chọn file để gửi", true);
-        Put(left, send, 16, 324, 280, 38);
+        Put(left, send, 16, 358, 280, 38);
         var dropHint = Hint("hoặc kéo thả file vào cửa sổ này");
         dropHint.TextAlign = ContentAlignment.MiddleCenter;
-        Put(left, dropHint, 16, 366, 280, 20);
-        Put(left, bar, 16, 392, 280, 10);
+        Put(left, dropHint, 16, 400, 280, 20);
+        Put(left, bar, 16, 426, 280, 10);
         bar.Visible = false;
         log.BorderStyle = BorderStyle.None;
         log.HorizontalScrollbar = true;
         log.IntegralHeight = false;
-        Put(left, log, 16, 410, 280, 112);
+        Put(left, log, 16, 444, 280, 78);
         log.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
         firewall = Flat("Tường lửa đang chặn - bấm để mở", false);
         firewall.Tag = "danger";
@@ -219,6 +227,21 @@ class LanShare : Form
         newPin.Click += delegate { ChangePin("Đã đổi PIN"); };
         rotate.SelectedIndexChanged += delegate { interval = Intervals[rotate.SelectedIndex]; SaveConfig(); };
         find.Click += delegate { Run(Discover); };
+        saved.SelectionChangeCommitted += delegate
+        {
+            var peer = saved.SelectedItem as Peer;
+            host.Text = peer == null ? "" : peer.Ip;
+            peerPin.Text = "";
+        };
+        forget.Click += delegate
+        {
+            var peer = saved.SelectedItem as Peer;
+            if (peer != null && MessageBox.Show(this, "Quên " + peer.Name + "?\nHai máy sẽ phải nhập PIN lại.", "LanShare",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                book.Forget(peer.Id);
+        };
+        book.Changed += () => Ui(ShowPeers);
+        ShowPeers();
         send.Click += delegate
         {
             using (var dialog = new OpenFileDialog { Multiselect = true })
@@ -317,7 +340,6 @@ class LanShare : Form
         long ticks;
         pin = int.TryParse(line(0), out saved) ? saved : 0;
         host.Text = line(1);
-        peerPin.Text = line(2);
         if (line(3).Length > 0) inbox = line(3);
         if (int.TryParse(line(4), out saved)) interval = saved;
         theme = SavedTheme();
@@ -331,7 +353,7 @@ class LanShare : Form
     void SaveConfig()
     {
         Directory.CreateDirectory(Data);
-        File.WriteAllLines(Config, new[] { pin.ToString(), host.Text.Trim(), peerPin.Text.Trim(), inbox,
+        File.WriteAllLines(Config, new[] { pin.ToString(), host.Text.Trim(), "", inbox,
             interval.ToString(), pinSetAt.Ticks.ToString(), theme.ToString() });
     }
 
@@ -361,6 +383,18 @@ class LanShare : Form
         // Không đổi giữa chừng một loạt file đang nhận
         if (Due() && receiving == 0 && DateTime.UtcNow - lastReceive > TimeSpan.FromMinutes(1))
             ChangePin("PIN đã tự đổi");
+    }
+
+    void ShowPeers()
+    {
+        saved.Items.Clear();
+        saved.Items.Add("Thiết bị mới...");
+        saved.SelectedIndex = 0;
+        foreach (var peer in book.All())
+        {
+            saved.Items.Add(peer);
+            if (peer.Ip == host.Text.Trim()) saved.SelectedItem = peer;
+        }
     }
 
     // ----- Thư mục và danh sách file -----
@@ -504,10 +538,11 @@ class LanShare : Form
     void SendFiles(string[] paths)
     {
         var target = host.Text.Trim();
-        int code;
-        if (target.Length == 0 || !int.TryParse(peerPin.Text.Replace(" ", ""), out code))
+        var typed = peerPin.Text.Replace(" ", "");
+        int code = 0; // 0 = dùng khoá đã ghép đôi
+        if (target.Length == 0 || (typed.Length > 0 && !int.TryParse(typed, out code)))
         {
-            Say("Nhập IP và PIN của máy nhận trước");
+            Say("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận");
             return;
         }
         SaveConfig();
@@ -518,7 +553,8 @@ class LanShare : Form
                 try
                 {
                     Say("Đang gửi " + Path.GetFileName(path));
-                    Proto.Send(target, Proto.TcpPort, code, path, Progress);
+                    Proto.Send(target, Proto.TcpPort, code, path, book, Progress);
+                    Ui(() => peerPin.Text = ""); // đã ghép đôi, không cần PIN nữa
                     Say("Đã gửi " + Path.GetFileName(path));
                 }
                 catch (Exception e) { Say("Lỗi: " + e.Message); break; }
@@ -538,7 +574,7 @@ class LanShare : Form
                 Run(() =>
                 {
                     Interlocked.Increment(ref receiving);
-                    try { Say("Đã nhận " + Path.GetFileName(Proto.Receive(client, pin, inbox, Progress))); }
+                    try { Say("Đã nhận " + Path.GetFileName(Proto.Receive(client, pin, inbox, book, Progress))); }
                     catch (Exception e) { Say("Lỗi: " + e.Message); }
                     finally
                     {
@@ -571,7 +607,7 @@ class LanShare : Form
             {
                 var from = new IPEndPoint(IPAddress.Any, 0);
                 if (Encoding.UTF8.GetString(udp.Receive(ref from)) != "LANSHARE?") continue;
-                var reply = Encoding.UTF8.GetBytes("LANSHARE!" + Environment.MachineName);
+                var reply = Encoding.UTF8.GetBytes("LANSHARE!" + book.MyId + Environment.MachineName);
                 udp.Send(reply, reply.Length, from);
             }
         }
@@ -585,6 +621,7 @@ class LanShare : Form
     {
         Say("Đang tìm...");
         var found = new Dictionary<string, string>();
+        string preferred = null;
         var question = Encoding.UTF8.GetBytes("LANSHARE?");
         foreach (var local in LocalAddresses())
         {
@@ -610,8 +647,14 @@ class LanShare : Form
                     {
                         var from = new IPEndPoint(IPAddress.Any, 0);
                         var text = Encoding.UTF8.GetString(udp.Receive(ref from));
-                        if (text.StartsWith("LANSHARE!") && !from.Address.Equals(local.Address))
-                            found[from.Address.ToString()] = text.Substring(9);
+                        if (text.StartsWith("LANSHARE!") && text.Length >= 41 && !from.Address.Equals(local.Address))
+                        {
+                            var ipText = from.Address.ToString();
+                            found[ipText] = text.Substring(41);
+                            var id = text.Substring(9, 32);
+                            book.Seen(id, text.Substring(41), ipText); // máy đã lưu đổi IP thì cập nhật
+                            if (book.Key(id) != null) preferred = ipText;
+                        }
                     }
                 }
             }
@@ -619,6 +662,6 @@ class LanShare : Form
         }
         foreach (var device in found) Say("Thấy " + device.Value + " (" + device.Key + ")");
         if (found.Count == 0) Say("Không thấy máy nào. Hãy mở app bên kia.");
-        else Ui(() => host.Text = found.Keys.First());
+        else Ui(() => { host.Text = preferred ?? found.Keys.First(); ShowPeers(); });
     }
 }
