@@ -43,6 +43,7 @@ class Gallery extends BaseAdapter {
     private List<Item> all = new ArrayList<>();
     private final List<Item> shown = new ArrayList<>();
     private final Set<Long> selected = new HashSet<>();
+    private Set<Long> beforeDrag;
     private int filter = ALL;
 
     Gallery(Context context) {
@@ -94,6 +95,23 @@ class Gallery extends BaseAdapter {
     void toggle(int position) {
         long id = shown.get(position).id;
         if (!selected.remove(id)) selected.add(id);
+        notifyDataSetChanged();
+    }
+
+    /** Bắt đầu kéo từ một ảnh; trả về true nếu lần kéo này là chọn, false nếu là bỏ chọn. */
+    boolean beginDrag(int position) {
+        beforeDrag = new HashSet<>(selected);
+        return !selected.contains(shown.get(position).id);
+    }
+
+    /** Áp dụng cho dải từ ảnh bắt đầu tới ảnh đang chạm; kéo ngược lại thì phần thừa trở về như cũ. */
+    void dragTo(int from, int to, boolean select) {
+        selected.clear();
+        selected.addAll(beforeDrag);
+        for (int i = Math.min(from, to); i <= Math.max(from, to) && i < shown.size(); i++) {
+            if (select) selected.add(shown.get(i).id);
+            else selected.remove(shown.get(i).id);
+        }
         notifyDataSetChanged();
     }
 

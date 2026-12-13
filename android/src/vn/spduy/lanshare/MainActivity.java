@@ -193,6 +193,7 @@ public class MainActivity extends Activity {
             gallery.toggle(position);
             updateSend();
         });
+        new DragSelect(grid, gallery, this::updateSend);
         content.addView(grid);
         empty = new LinearLayout(this);
         empty.setOrientation(LinearLayout.VERTICAL);
@@ -211,7 +212,7 @@ public class MainActivity extends Activity {
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setBackgroundColor(getColor(R.color.card));
         bottom.setPadding(dp(12), dp(6), dp(12), dp(10));
-        status = label("Sẵn sàng", 13, R.color.sub);
+        status = label("Mẹo: giữ một ảnh rồi kéo để chọn nhiều", 13, R.color.sub);
         status.setSingleLine();
         status.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         status.setOnClickListener(v -> showHistory());
