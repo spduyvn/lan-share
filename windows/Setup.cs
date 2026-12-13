@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -76,32 +78,48 @@ static class Setup
             if (form.ShowDialog(owner) != DialogResult.OK) return null;
 
             var exe = Application.ExecutablePath;
-            try
+            if (install.Checked && !IsInstalled)
             {
-                if (install.Checked && !IsInstalled)
+                try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(Target));
                     File.Copy(exe, Target, true);
                     exe = Target;
                 }
-                if (desktop.Checked) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "LanShare.lnk"), exe);
-                if (menu.Checked) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "LanShare.lnk"), exe);
+                catch (Exception e)
+                {
+                    MessageBox.Show("Không chép được app vào máy: " + e.Message
+                        + "\nNếu LanShare bản cũ đang mở, hãy thoát nó rồi thử lại.", "LanShare");
+                    return null;
+                }
+            }
+
+            // Một mục lỗi thì vẫn làm tiếp các mục còn lại
+            var errors = new List<string>();
+            if (desktop.Checked) Try(errors, "Lối tắt Desktop", () => Shortcut(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "LanShare.lnk"), exe));
+            if (menu.Checked) Try(errors, "Start menu", () => Shortcut(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs), "LanShare.lnk"), exe));
+            Try(errors, "Menu Send to", () =>
+            {
                 if (sendTo.Checked) Shortcut(SendTo, exe);
                 else File.Delete(SendTo);
+            });
+            Try(errors, "Khởi động cùng Windows", () =>
+            {
                 using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
                     if (auto.Checked) key.SetValue("LanShare", "\"" + exe + "\" --tray");
                     else key.DeleteValue("LanShare", false);
                 }
+            });
+            Try(errors, "Chạy ở khay", () =>
+            {
                 Directory.CreateDirectory(Path.GetDirectoryName(QuitFlag));
                 if (tray.Checked) File.Delete(QuitFlag);
                 else File.WriteAllText(QuitFlag, "");
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show("Cài đặt lỗi: " + e.Message + "\nNếu LanShare bản cũ đang mở, hãy thoát nó rồi thử lại.", "LanShare");
-                return null;
-            }
+            });
+            if (errors.Count > 0) MessageBox.Show("Một số mục chưa làm được:\n\n" + string.Join("\n", errors.ToArray()), "LanShare");
             if (firewall.Checked && !AllowFirewall(exe))
                 MessageBox.Show("Chưa mở được tường lửa. Bạn có thể bấm lại trong app.", "LanShare");
             return Same(exe, Application.ExecutablePath) ? null : exe;
@@ -116,13 +134,47 @@ static class Setup
         return box;
     }
 
+    static void Try(List<string> errors, string what, Action action)
+    {
+        try { action(); }
+        catch (Exception e) { errors.Add(what + ": " + e.Message); }
+    }
+
+    // Dùng IShellLinkW: WScript.Shell không lưu được lối tắt có tên tiếng Việt
     static void Shortcut(string link, string exe)
     {
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        var shortcut = shell.CreateShortcut(link);
-        shortcut.TargetPath = exe;
-        shortcut.WorkingDirectory = Path.GetDirectoryName(exe);
-        shortcut.Save();
+        var shortcut = (IShellLink)new ShellLink();
+        shortcut.SetPath(exe);
+        shortcut.SetWorkingDirectory(Path.GetDirectoryName(exe));
+        ((System.Runtime.InteropServices.ComTypes.IPersistFile)shortcut).Save(link, true);
+        Marshal.ReleaseComObject(shortcut);
+    }
+
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    class ShellLink { }
+
+    // Phải khai đủ các hàm đứng trước theo đúng thứ tự của giao diện COM
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLink
+    {
+        void GetPath();
+        void GetIDList();
+        void SetIDList();
+        void GetDescription();
+        void SetDescription();
+        void GetWorkingDirectory();
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string path);
+        void GetArguments();
+        void SetArguments();
+        void GetHotkey();
+        void SetHotkey();
+        void GetShowCmd();
+        void SetShowCmd();
+        void GetIconLocation();
+        void SetIconLocation();
+        void SetRelativePath();
+        void Resolve();
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
     }
 
     // Chạy exe đó với quyền quản trị (hộp thoại UAC) để tự thêm luật cho chính nó
