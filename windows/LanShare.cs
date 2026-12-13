@@ -160,6 +160,7 @@ class LanShare : Form
         try
         {
             var udp = new UdpClient(Proto.UdpPort);
+            IgnoreReset(udp);
             while (true)
             {
                 var from = new IPEndPoint(IPAddress.Any, 0);
@@ -170,6 +171,9 @@ class LanShare : Form
         }
         catch (SocketException e) { Say("Máy khác sẽ không tự tìm thấy máy này: " + e.Message); }
     }
+
+    // Windows báo lỗi ở Receive khi một máy từ chối gói UDP đã gửi; tắt đi để không đứt vòng lặp
+    static void IgnoreReset(UdpClient udp) { udp.Client.IOControl(-1744830452, new byte[] { 0 }, null); }
 
     void Discover()
     {
@@ -182,12 +186,20 @@ class LanShare : Form
             {
                 using (var udp = new UdpClient(new IPEndPoint(local.Address, 0)))
                 {
+                    IgnoreReset(udp);
                     udp.EnableBroadcast = true;
                     udp.Client.ReceiveTimeout = 1500;
                     var ip = local.Address.GetAddressBytes();
                     var mask = local.IPv4Mask.GetAddressBytes();
                     var broadcast = new IPAddress(ip.Select((b, i) => (byte)(b | ~mask[i])).ToArray());
                     udp.Send(question, question.Length, new IPEndPoint(broadcast, Proto.UdpPort));
+                    // Có router không chuyển broadcast giữa LAN và Wi-Fi: hỏi thêm từng địa chỉ trong dải /24
+                    for (int i = 1; i < 255; i++)
+                    {
+                        var one = new IPAddress(new byte[] { ip[0], ip[1], ip[2], (byte)i });
+                        try { udp.Send(question, question.Length, new IPEndPoint(one, Proto.UdpPort)); }
+                        catch (SocketException) { }
+                    }
                     while (true)
                     {
                         var from = new IPEndPoint(IPAddress.Any, 0);

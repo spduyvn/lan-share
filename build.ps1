@@ -26,8 +26,8 @@ $jar = "$sdk\platforms\android-35\android.jar"
 if (-not $env:JAVA_HOME) { throw 'Dat bien JAVA_HOME tro toi JDK' }
 
 Invoke-Tool "$bt\aapt2.exe" compile --dir "$root\android\res" -o "$tmp\res.zip"
-Invoke-Tool "$bt\aapt2.exe" link -I $jar --manifest "$root\android\AndroidManifest.xml" -o "$tmp\unsigned.apk" "$tmp\res.zip"
-$sources = (Get-ChildItem "$root\android\src" -Recurse -Filter *.java).FullName
+Invoke-Tool "$bt\aapt2.exe" link -I $jar --manifest "$root\android\AndroidManifest.xml" -o "$tmp\unsigned.apk" --java "$tmp\gen" "$tmp\res.zip"
+$sources = (Get-ChildItem "$root\android\src", "$tmp\gen" -Recurse -Filter *.java).FullName
 Invoke-Tool "$env:JAVA_HOME\bin\javac.exe" -encoding utf-8 -nowarn --release 11 -classpath $jar -d "$tmp\classes" $sources
 $classes = (Get-ChildItem "$tmp\classes" -Recurse -Filter *.class).FullName
 Invoke-Tool "$bt\d8.bat" --release --min-api 29 --lib $jar --output "$tmp\dex" $classes
@@ -43,5 +43,7 @@ if (-not (Test-Path $keystore)) {
 Invoke-Tool "$bt\apksigner.bat" sign --ks $keystore --ks-pass pass:android --v4-signing-enabled false `
     --out "$dist\LanShare.apk" "$tmp\aligned.apk"
 Invoke-Tool "$bt\apksigner.bat" verify "$dist\LanShare.apk"
+
+Copy-Item "$root\windows\allow-firewall.ps1" $dist
 
 Get-ChildItem $dist | Select-Object Name, Length
