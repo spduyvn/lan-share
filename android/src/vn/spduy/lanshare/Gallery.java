@@ -24,6 +24,11 @@ class Gallery extends BaseAdapter {
         long id, size, duration;
         boolean video;
 
+        /** Ghi nhớ đã gửi: đổi nội dung (kích thước) thì coi là mục mới. */
+        String key() {
+            return id + ":" + size;
+        }
+
         Uri uri() {
             return ContentUris.withAppendedId(video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                     : MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
@@ -123,6 +128,15 @@ class Gallery extends BaseAdapter {
             else selected.add(item.id);
         }
         notifyDataSetChanged();
+    }
+
+    /** Chọn mọi mục đang hiện mà chưa có trong danh sách đã gửi; trả về số mục. */
+    int selectUnsent(Set<String> sent) {
+        selected.clear();
+        for (Item item : shown)
+            if (!sent.contains(item.key())) selected.add(item.id);
+        notifyDataSetChanged();
+        return selected.size();
     }
 
     boolean allSelected() {

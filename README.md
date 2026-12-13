@@ -24,16 +24,22 @@ Gửi file giữa laptop Windows và điện thoại Android trong cùng mạng 
 
 ## Thiết bị đã lưu
 
-Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau **cả hai chiều**: chọn thiết bị trong danh sách rồi gửi, không cần PIN, kể cả khi PIN đã đổi. Nút **Tìm** tự cập nhật IP mới của máy đã lưu. Bỏ lưu: nút **Quên** (Windows) hoặc giữ tên thiết bị (Android) — làm trên máy nào thì máy đó không còn tin máy kia.
+Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau **cả hai chiều**: chọn thiết bị rồi gửi, không cần PIN, kể cả khi PIN đã đổi. Nút **Tìm** tự cập nhật IP mới. Bỏ lưu: nút **Quên** (Windows) hoặc giữ tên thiết bị (Android).
 
-Cả hai máy phải dùng bản 4.0 trở lên.
+## Tính năng khác
 
-## Giới hạn
+- **Chạy nền:** Windows nằm ở khay hệ thống (có thể khởi động cùng máy); Android có thông báo thường trực, tắt được bằng **Nhận nền**.
+- **Menu chuột phải** (Windows 11: *Show more options*) > *Send to* > *Gửi tới điện thoại*.
+- **Thư mục:** kéo thả hoặc nút **Gửi thư mục**, giữ nguyên cấu trúc (bỏ qua thư mục trống).
+- **Văn bản/đường link:** vào thẳng clipboard máy nhận. Android còn nhận link từ menu Chia sẻ.
+- **Ảnh chưa gửi:** chọn mọi ảnh/video chưa từng gửi tới thiết bị đang chọn.
+- Tiến độ có tốc độ, thời gian còn lại và nút **Huỷ**.
 
-- Điện thoại chỉ nhận file khi app đang mở trên màn hình.
-- Android 10 trở lên.
-- Khoá ghép đôi được gửi một lần dạng không mã hoá lúc nhập PIN; chỉ ghép đôi trên mạng tin cậy.
-- PIN chỉ chặn gửi nhầm/gửi bậy; dữ liệu **không mã hoá**. Chỉ dùng trên mạng nhà hoặc mạng tin cậy.
+## Bảo mật
+
+Dữ liệu được mã hoá (ECDH P-256, AES-256, HMAC-SHA256). Mã hoá chống **nghe lén**; lần ghép đôi đầu tiên không chống được kẻ chủ động giả làm máy nhận, nên hãy ghép đôi ở mạng tin cậy. Máy đã lưu gửi được mà không cần duyệt — hãy **Quên** máy không còn dùng.
+
+Cả hai máy phải dùng bản 5.0 trở lên. Android 10 trở lên.
 
 ## Build
 
@@ -42,3 +48,5 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
 Kết quả ở `dist/`. Thử giao thức: `powershell -ExecutionPolicy Bypass -File test\interop.ps1`.
+
+APK được ký bằng `%USERPROFILE%\.android\debug.keystore`. Giữ bản sao file này, mất nó thì bản mới không cài đè được.

@@ -18,7 +18,7 @@ $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 Invoke-Tool $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$dist\LanShare.exe" `
     "/win32icon:$root\windows\icon.ico" "/win32manifest:$root\windows\app.manifest" `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:Microsoft.CSharp.dll `
-    "$root\windows\LanShare.cs" "$root\windows\Proto.cs" "$root\windows\Setup.cs" "$root\windows\Shell.cs" "$root\windows\Theme.cs" "$root\windows\Peers.cs"
+    "$root\windows\LanShare.cs" "$root\windows\Proto.cs" "$root\windows\Setup.cs" "$root\windows\Shell.cs" "$root\windows\Theme.cs" "$root\windows\Peers.cs" "$root\windows\Instance.cs"
 
 # Android
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }

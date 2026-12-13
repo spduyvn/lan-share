@@ -3,19 +3,37 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
-// Cài đặt vào máy (không cần bộ cài riêng) và quản lý luật tường lửa
+// Cài đặt vào máy (không cần bộ cài riêng), tuỳ chọn chạy nền và quản lý luật tường lửa
 static class Setup
 {
     static readonly string Target = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "LanShare", "LanShare.exe");
+    static readonly string QuitFlag = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LanShare", "quit-on-close");
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string SendToName = "Gửi tới điện thoại (LanShare).lnk";
 
     public static bool IsInstalled
     {
         get { return Same(Application.ExecutablePath, Target); }
     }
 
+    // Bấm X thì thu xuống khay (mặc định) hay thoát
+    public static bool Background { get { return !File.Exists(QuitFlag); } }
+
     static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+
+    static string SendTo
+    {
+        get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SendTo), SendToName); }
+    }
+
+    static bool AutoStart
+    {
+        get { using (var key = Registry.CurrentUser.OpenSubKey(RunKey)) return key != null && key.GetValue("LanShare") != null; }
+    }
 
     // Hỏi người dùng rồi làm. Trả về đường dẫn bản đã cài nếu cần chuyển sang chạy bản đó.
     public static string Show(IWin32Window owner)
@@ -32,19 +50,23 @@ static class Setup
             form.FormBorderStyle = FormBorderStyle.FixedDialog;
             form.MaximizeBox = form.MinimizeBox = false;
             form.StartPosition = owner == null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
-            form.ClientSize = new Size(440, 228);
+            form.ClientSize = new Size(440, 318);
 
-            var install = Box(form, "Cài vào máy này", 16, !IsInstalled);
-            if (IsInstalled) { install.Text = "Đã cài vào máy này"; install.Enabled = false; }
-            var desktop = Box(form, "Tạo lối tắt ngoài Desktop", 46, !IsInstalled);
-            var menu = Box(form, "Thêm vào Start menu", 76, !IsInstalled);
-            var firewall = Box(form, "Cho phép LanShare qua tường lửa (chỉ máy trong mạng nội bộ)", 106, true);
+            bool fresh = !IsInstalled;
+            var install = Box(form, "Cài vào máy này", 16, fresh);
+            if (!fresh) { install.Text = "Đã cài vào máy này"; install.Enabled = false; }
+            var desktop = Box(form, "Tạo lối tắt ngoài Desktop", 46, fresh);
+            var menu = Box(form, "Thêm vào Start menu", 76, fresh);
+            var sendTo = Box(form, "Thêm \"Gửi tới điện thoại\" vào menu chuột phải (Send to)", 106, fresh || File.Exists(SendTo));
+            var auto = Box(form, "Khởi động cùng Windows (nằm ở khay hệ thống)", 136, fresh || AutoStart);
+            var tray = Box(form, "Đóng cửa sổ thì vẫn chạy ở khay để nhận file", 166, Background);
+            var firewall = Box(form, "Cho phép LanShare qua tường lửa (chỉ máy trong mạng nội bộ)", 196, true);
             var note = new Label { Text = "Windows sẽ hỏi quyền quản trị, hãy bấm Yes.", Tag = "sub" };
-            note.SetBounds(34, 132, 390, 20);
+            note.SetBounds(34, 222, 390, 20);
             var ok = new Button { Text = "Thực hiện", DialogResult = DialogResult.OK, Tag = "fill", FlatStyle = FlatStyle.Flat };
-            ok.SetBounds(228, 178, 96, 32);
+            ok.SetBounds(228, 268, 96, 32);
             var skip = new Button { Text = "Bỏ qua", DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat };
-            skip.SetBounds(332, 178, 92, 32);
+            skip.SetBounds(332, 268, 92, 32);
             form.Controls.AddRange(new Control[] { note, ok, skip });
             form.AcceptButton = ok;
             form.CancelButton = skip;
@@ -62,12 +84,22 @@ static class Setup
                     File.Copy(exe, Target, true);
                     exe = Target;
                 }
-                if (desktop.Checked) Shortcut(Environment.SpecialFolder.DesktopDirectory, exe);
-                if (menu.Checked) Shortcut(Environment.SpecialFolder.Programs, exe);
+                if (desktop.Checked) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "LanShare.lnk"), exe);
+                if (menu.Checked) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "LanShare.lnk"), exe);
+                if (sendTo.Checked) Shortcut(SendTo, exe);
+                else File.Delete(SendTo);
+                using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
+                {
+                    if (auto.Checked) key.SetValue("LanShare", "\"" + exe + "\" --tray");
+                    else key.DeleteValue("LanShare", false);
+                }
+                Directory.CreateDirectory(Path.GetDirectoryName(QuitFlag));
+                if (tray.Checked) File.Delete(QuitFlag);
+                else File.WriteAllText(QuitFlag, "");
             }
             catch (Exception e)
             {
-                MessageBox.Show("Cài đặt lỗi: " + e.Message + "\nNếu LanShare bản cũ đang mở, hãy đóng rồi thử lại.", "LanShare");
+                MessageBox.Show("Cài đặt lỗi: " + e.Message + "\nNếu LanShare bản cũ đang mở, hãy thoát nó rồi thử lại.", "LanShare");
                 return null;
             }
             if (firewall.Checked && !AllowFirewall(exe))
@@ -84,13 +116,13 @@ static class Setup
         return box;
     }
 
-    static void Shortcut(Environment.SpecialFolder folder, string exe)
+    static void Shortcut(string link, string exe)
     {
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        var link = shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(folder), "LanShare.lnk"));
-        link.TargetPath = exe;
-        link.WorkingDirectory = Path.GetDirectoryName(exe);
-        link.Save();
+        var shortcut = shell.CreateShortcut(link);
+        shortcut.TargetPath = exe;
+        shortcut.WorkingDirectory = Path.GetDirectoryName(exe);
+        shortcut.Save();
     }
 
     // Chạy exe đó với quyền quản trị (hộp thoại UAC) để tự thêm luật cho chính nó
