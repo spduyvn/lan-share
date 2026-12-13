@@ -16,6 +16,11 @@ Gửi file giữa laptop Windows và điện thoại Android trong cùng mạng 
 - **Đổi PIN** thủ công hoặc tự đổi sau 10 phút / 1 giờ / 1 ngày / mỗi lần mở app. PIN đổi thì máy gửi phải nhập PIN mới.
 - Gỡ: xoá thư mục cài và các lối tắt.
 
+## Trên Android
+
+- Đổi PIN thủ công hoặc theo giờ, giống bản Windows (chỉ đổi theo giờ khi app đang mở).
+- Nút **Giao diện**: theo hệ thống, sáng hoặc tối.
+
 ## Giới hạn
 
 - Điện thoại chỉ nhận file khi app đang mở trên màn hình.

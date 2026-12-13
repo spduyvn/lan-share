@@ -13,6 +13,8 @@ public final class Proto {
     private static final int MAX_FAILS = 5;
     private static final AtomicInteger fails = new AtomicInteger();
 
+    public static void resetFails() { fails.set(0); }
+
     public interface Progress { void at(int percent); }
 
     public interface Sink {

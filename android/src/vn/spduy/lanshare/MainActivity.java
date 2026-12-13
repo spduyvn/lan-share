@@ -6,9 +6,11 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -17,6 +19,8 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
@@ -32,11 +36,23 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class MainActivity extends Activity {
+    // Giống app trên máy tính; -1 = mỗi lần mở app, số dương là số phút
+    private static final int[] INTERVALS = {0, -1, 10, 60, 1440};
+    private static final String[] INTERVAL_NAMES = {"Không tự đổi", "Mỗi lần mở app", "10 phút", "1 giờ", "1 ngày"};
+    private static final String[] THEMES = {"Theo hệ thống", "Sáng", "Tối"};
+    /** Giữ lại khi màn hình được dựng lại để đổi sáng/tối. */
+    private static final List<String> history = new ArrayList<>();
+
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private final Runnable tick = this::tick;
+    private TextView pinView, intervalView;
+    private volatile long lastReceive;
+    private final AtomicInteger receiving = new AtomicInteger();
     /** File nhận từ menu Chia sẻ hoặc nút "File khác", chờ gửi. */
     private final List<Uri> pending = new ArrayList<>();
-    private final List<String> history = new ArrayList<>();
     private final TextView[] tabs = new TextView[3];
     private EditText host, peerPin;
     private Button send;
@@ -52,17 +68,27 @@ public class MainActivity extends Activity {
     private ServerSocket server;
     private DatagramSocket discovery;
     private WifiManager.MulticastLock lock;
-    private int pin;
+    private volatile int pin;
+
+    /** Ép sáng hoặc tối theo lựa chọn của người dùng. */
+    @Override
+    protected void attachBaseContext(Context base) {
+        int theme = base.getSharedPreferences("MainActivity", MODE_PRIVATE).getInt("theme", 0);
+        if (theme != 0) {
+            Configuration forced = new Configuration();
+            forced.fontScale = 0; // giữ nguyên cỡ chữ của máy
+            forced.uiMode = theme == 2 ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+            base = base.createConfigurationContext(forced);
+        }
+        super.attachBaseContext(base);
+    }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getPreferences(MODE_PRIVATE);
         pin = prefs.getInt("pin", 0);
-        if (pin == 0) {
-            pin = 100000 + new SecureRandom().nextInt(900000);
-            prefs.edit().putInt("pin", pin).apply();
-        }
+        if (pin == 0 || (state == null && prefs.getInt("interval", 0) == -1) || due()) newPin();
         buildUi();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -71,8 +97,11 @@ public class MainActivity extends Activity {
         lock.acquire();
         new Thread(this::listen).start();
         new Thread(this::answerDiscovery).start();
-        takeShared(getIntent());
-        if (state == null && access() == NONE) requestMedia();
+        // Dựng lại màn hình thì không hỏi gửi lại file đã chia sẻ
+        if (state == null) {
+            takeShared(getIntent());
+            if (access() == NONE) requestMedia();
+        }
     }
 
     private static final int NONE = 0, PARTIAL = 1, FULL = 2;
@@ -114,7 +143,7 @@ public class MainActivity extends Activity {
         button.setText(text);
         button.setAllCaps(false);
         button.setTextColor(filled ? 0xFFFFFFFF : getColor(R.color.accent));
-        button.setBackground(rounded(filled ? R.color.accent : R.color.soft, 12));
+        button.setBackground(rounded(filled ? R.color.fill : R.color.soft, 12));
         button.setStateListAnimator(null);
         button.setPadding(dp(16), 0, dp(16), 0);
         button.setOnClickListener(click);
@@ -134,6 +163,23 @@ public class MainActivity extends Activity {
         return new LinearLayout.LayoutParams(width, height, weight);
     }
 
+    private TextView caption(String text) {
+        TextView view = label(text, 12, R.color.accent);
+        view.setTypeface(Typeface.DEFAULT_BOLD);
+        return view;
+    }
+
+    private LinearLayout card(LinearLayout root) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(R.color.card, 16));
+        card.setPadding(dp(14), dp(8), dp(10), dp(6));
+        LinearLayout.LayoutParams margins = size(-1, -2, 0);
+        margins.setMargins(dp(12), dp(8), dp(12), 0);
+        root.addView(card, margins);
+        return card;
+    }
+
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -141,27 +187,43 @@ public class MainActivity extends Activity {
         root.setFocusableInTouchMode(true);
 
         LinearLayout header = row();
-        header.setPadding(dp(16), dp(10), dp(8), dp(4));
+        header.setPadding(dp(16), dp(10), dp(8), 0);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.icon);
+        LinearLayout.LayoutParams square = size(dp(32), dp(32), 0);
+        square.setMarginEnd(dp(8));
+        header.addView(logo, square);
         TextView title = label("LanShare", 24, R.color.text);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, size(0, -2, 1));
+        header.addView(chip("Giao diện", v -> chooseTheme()));
         header.addView(chip("Lịch sử", v -> showHistory()));
         root.addView(header);
-        info = label("", 13, R.color.sub);
-        info.setPadding(dp(16), 0, dp(16), dp(8));
-        root.addView(info);
 
+        LinearLayout mine = card(root);
+        info = caption("MÁY NÀY");
+        mine.addView(info);
+        LinearLayout pinRow = row();
+        pinView = label("", 28, R.color.accent);
+        pinView.setTypeface(Typeface.DEFAULT_BOLD);
+        pinRow.addView(pinView, size(0, -2, 1));
+        pinRow.addView(button("Đổi PIN", false, v -> changePin("Đã đổi PIN")), size(-2, dp(40), 0));
+        mine.addView(pinRow);
+        intervalView = label("", 13, R.color.sub);
+        intervalView.setPadding(0, dp(4), 0, dp(4));
+        intervalView.setOnClickListener(v -> chooseInterval());
+        mine.addView(intervalView);
+        showPin();
+
+        LinearLayout target = card(root);
+        target.addView(caption("GỬI ĐẾN"));
         LinearLayout peer = row();
-        peer.setBackground(rounded(R.color.card, 16));
-        peer.setPadding(dp(8), dp(4), dp(8), dp(4));
         host = input("IP máy nhận", InputType.TYPE_CLASS_PHONE, "host");
-        peerPin = input("PIN", InputType.TYPE_CLASS_NUMBER, "peerPin");
+        peerPin = input("PIN máy nhận", InputType.TYPE_CLASS_NUMBER, "peerPin");
         peer.addView(host, size(0, -2, 3));
         peer.addView(peerPin, size(0, -2, 2));
         peer.addView(button("Tìm", false, v -> new Thread(this::discover).start()), size(-2, dp(42), 0));
-        LinearLayout.LayoutParams margins = size(-1, -2, 0);
-        margins.setMargins(dp(12), 0, dp(12), 0);
-        root.addView(peer, margins);
+        target.addView(peer);
 
         LinearLayout filters = row();
         filters.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -233,6 +295,7 @@ public class MainActivity extends Activity {
         root.addView(bottom);
 
         setContentView(root);
+        shownNight = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         showTab(Gallery.ALL);
     }
 
@@ -250,6 +313,80 @@ public class MainActivity extends Activity {
         send.setAlpha(send.isEnabled() ? 1f : 0.5f);
         selectAll.setText(gallery.allSelected() ? "Bỏ chọn" : "Chọn tất cả");
     }
+
+    private boolean due() {
+        int minutes = prefs.getInt("interval", 0);
+        return minutes > 0 && System.currentTimeMillis() - prefs.getLong("pinSetAt", 0) >= minutes * 60000L;
+    }
+
+    private void newPin() {
+        pin = 100000 + new SecureRandom().nextInt(900000);
+        prefs.edit().putInt("pin", pin).putLong("pinSetAt", System.currentTimeMillis()).apply();
+        Proto.resetFails();
+    }
+
+    private void changePin(String message) {
+        newPin();
+        showPin();
+        say(message);
+    }
+
+    private void showPin() {
+        String code = String.valueOf(pin);
+        pinView.setText(code.substring(0, 3) + " " + code.substring(3));
+        int minutes = prefs.getInt("interval", 0);
+        for (int i = 0; i < INTERVALS.length; i++)
+            if (INTERVALS[i] == minutes) intervalView.setText("Tự đổi PIN: " + INTERVAL_NAMES[i] + "  ▾");
+    }
+
+    /** Đến hạn thì đổi PIN, nhưng không đổi giữa chừng một loạt file đang nhận. */
+    private void tick() {
+        clock.removeCallbacks(tick);
+        if (due() && receiving.get() == 0 && System.currentTimeMillis() - lastReceive > 60000) changePin("PIN đã tự đổi");
+        clock.postDelayed(tick, 5000);
+    }
+
+    private void chooseInterval() {
+        int current = 0;
+        for (int i = 0; i < INTERVALS.length; i++)
+            if (INTERVALS[i] == prefs.getInt("interval", 0)) current = i;
+        new AlertDialog.Builder(this).setTitle("Tự đổi PIN")
+                .setSingleChoiceItems(INTERVAL_NAMES, current, (dialog, which) -> {
+                    prefs.edit().putInt("interval", INTERVALS[which]).apply();
+                    showPin();
+                    tick();
+                    dialog.dismiss();
+                }).show();
+    }
+
+    private boolean busy() {
+        return sending || receiving.get() > 0;
+    }
+
+    private void chooseTheme() {
+        new AlertDialog.Builder(this).setTitle("Giao diện")
+                .setSingleChoiceItems(THEMES, prefs.getInt("theme", 0), (dialog, which) -> {
+                    dialog.dismiss();
+                    if (which == prefs.getInt("theme", 0)) return;
+                    // Dựng lại màn hình sẽ ngắt việc đang truyền
+                    if (busy()) {
+                        say("Đợi truyền file xong rồi đổi giao diện");
+                        return;
+                    }
+                    prefs.edit().putInt("theme", which).apply();
+                    recreate();
+                }).show();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        // Hệ thống chuyển sáng/tối trong lúc app đang mở
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        if (prefs.getInt("theme", 0) == 0 && night != shownNight && !busy()) recreate();
+    }
+
+    private int shownNight;
 
     private void showHistory() {
         new AlertDialog.Builder(this).setTitle("Lịch sử")
@@ -328,8 +465,15 @@ public class MainActivity extends Activity {
         super.onResume();
         List<String> addresses = new ArrayList<>();
         for (InterfaceAddress a : localAddresses()) addresses.add(a.getAddress().getHostAddress());
-        info.setText("Máy này: " + String.join(" / ", addresses) + "   •   PIN nhận: " + pin);
+        info.setText("MÁY NÀY  •  " + String.join(" / ", addresses));
+        tick();
         loadGallery();
+    }
+
+    @Override
+    protected void onPause() {
+        clock.removeCallbacks(tick);
+        super.onPause();
     }
 
     @Override
@@ -491,11 +635,15 @@ public class MainActivity extends Activity {
             while (!isDestroyed()) {
                 Socket client = server.accept();
                 new Thread(() -> {
+                    receiving.incrementAndGet();
                     try {
                         say("Đã nhận " + Proto.receive(client, pin, new Downloads(), this::progress));
                         runOnUiThread(this::loadGallery);
                     } catch (Exception e) {
                         say("Lỗi: " + e.getMessage());
+                    } finally {
+                        lastReceive = System.currentTimeMillis();
+                        receiving.decrementAndGet();
                     }
                 }).start();
             }

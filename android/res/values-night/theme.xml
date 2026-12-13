@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#101216</color>
-    <color name="card">#1B1E24</color>
-    <color name="text">#F2F3F5</color>
-    <color name="sub">#9AA1AC</color>
-    <color name="accent">#5B9DF0</color>
-    <color name="soft">#22334A</color>
+    <color name="bg">#101412</color>
+    <color name="card">#1B211D</color>
+    <color name="text">#F1F5F2</color>
+    <color name="sub">#9AA6A0</color>
+    <color name="accent">#4CCB7A</color>
+    <color name="soft">#203527</color>
+    <color name="fill">#0E8F3A</color>
     <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>

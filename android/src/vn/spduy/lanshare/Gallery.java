@@ -195,7 +195,7 @@ class Gallery extends BaseAdapter {
             dim.setVisibility(on ? VISIBLE : GONE);
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(on ? getContext().getColor(R.color.accent) : 0x44000000);
+            circle.setColor(on ? getContext().getColor(R.color.fill) : 0x44000000);
             circle.setStroke((int) (1.5f * getResources().getDisplayMetrics().density), 0xFFFFFFFF);
             check.setBackground(circle);
             check.setText(on ? "✓" : "");
