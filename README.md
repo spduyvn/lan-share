@@ -14,6 +14,7 @@ Gửi file giữa laptop Windows và điện thoại Android trong cùng mạng 
 - Nếu tường lửa đang chặn, app hiện nút đỏ để mở.
 - Xem file đã nhận ngay trong app, chọn thư mục lưu (tạo mới được).
 - **Đổi PIN** thủ công hoặc tự đổi sau 10 phút / 1 giờ / 1 ngày / mỗi lần mở app. PIN đổi thì máy gửi phải nhập PIN mới.
+- Giao diện sáng, tối hoặc theo hệ thống (ô chọn cạnh nút **Cài đặt...**).
 - Gỡ: xoá thư mục cài và các lối tắt.
 
 ## Trên Android

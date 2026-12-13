@@ -26,6 +26,7 @@ static class Setup
             form.AutoScaleDimensions = new SizeF(96, 96);
             form.AutoScaleMode = AutoScaleMode.Dpi;
             form.Text = "Cài đặt LanShare";
+            form.Tag = "card";
             form.Font = new Font("Segoe UI", 9.5f);
             form.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             form.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -38,16 +39,17 @@ static class Setup
             var desktop = Box(form, "Tạo lối tắt ngoài Desktop", 46, !IsInstalled);
             var menu = Box(form, "Thêm vào Start menu", 76, !IsInstalled);
             var firewall = Box(form, "Cho phép LanShare qua tường lửa (chỉ máy trong mạng nội bộ)", 106, true);
-            var note = new Label { Text = "Windows sẽ hỏi quyền quản trị, hãy bấm Yes.", ForeColor = Color.Gray };
+            var note = new Label { Text = "Windows sẽ hỏi quyền quản trị, hãy bấm Yes.", Tag = "sub" };
             note.SetBounds(34, 132, 390, 20);
-            var ok = new Button { Text = "Thực hiện", DialogResult = DialogResult.OK };
+            var ok = new Button { Text = "Thực hiện", DialogResult = DialogResult.OK, Tag = "fill", FlatStyle = FlatStyle.Flat };
             ok.SetBounds(228, 178, 96, 32);
-            var skip = new Button { Text = "Bỏ qua", DialogResult = DialogResult.Cancel };
+            var skip = new Button { Text = "Bỏ qua", DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat };
             skip.SetBounds(332, 178, 92, 32);
             form.Controls.AddRange(new Control[] { note, ok, skip });
             form.AcceptButton = ok;
             form.CancelButton = skip;
             form.ResumeLayout(false);
+            form.Load += delegate { Theme.Apply(form); };
 
             if (form.ShowDialog(owner) != DialogResult.OK) return null;
 

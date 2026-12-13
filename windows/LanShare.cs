@@ -20,16 +20,15 @@ class LanShare : Form
     static readonly string DefaultInbox = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "LanShare");
 
-    static readonly Color Green = Color.FromArgb(14, 143, 58), Soft = Color.FromArgb(232, 246, 235),
-        Gray = Color.FromArgb(107, 114, 128);
-
     // Số phút giữa hai lần tự đổi PIN; -1 = mỗi lần mở app
     static readonly int[] Intervals = { 0, -1, 10, 60, 1440 };
     static readonly string[] IntervalNames = { "Không tự đổi", "Mỗi lần mở app", "10 phút", "1 giờ", "1 ngày" };
 
     readonly TextBox host = new TextBox(), peerPin = new TextBox();
     readonly Label pinLabel = new Label(), folderLabel = new Label(), emptyLabel = new Label();
-    readonly ComboBox rotate = new ComboBox();
+    readonly ComboBox rotate = new ComboBox(), themeBox = new ComboBox();
+    readonly ContextMenuStrip menu = new ContextMenuStrip();
+    int theme;
     readonly ProgressBar bar = new ProgressBar();
     readonly ListBox log = new ListBox();
     readonly ListView files = new ListView();
@@ -54,6 +53,7 @@ class LanShare : Form
 
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        Theme.Use(SavedTheme());
 
         var asked = Path.Combine(Data, "setup-asked");
         if (!Setup.IsInstalled && !File.Exists(asked))
@@ -75,7 +75,6 @@ class LanShare : Form
         Text = "LanShare";
         Font = new Font("Segoe UI", 9.5f);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        BackColor = Color.FromArgb(246, 248, 246);
         ClientSize = new Size(940, 620);
         StartPosition = FormStartPosition.CenterScreen;
 
@@ -84,7 +83,7 @@ class LanShare : Form
         var top = new Panel { Dock = DockStyle.Top, Size = new Size(604, 92) };
         Put(top, Caption("FILE ĐÃ NHẬN"), 0, 14, 200, 20);
         folderLabel.AutoEllipsis = true;
-        folderLabel.ForeColor = Gray;
+        folderLabel.Tag = "sub";
         Put(top, folderLabel, 0, 34, 604, 20);
         folderLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         var change = Flat("Chọn thư mục lưu...", false);
@@ -102,15 +101,14 @@ class LanShare : Form
         files.Columns.Add("Ngày nhận", 140);
         emptyLabel.Text = "Chưa có file nào.\nFile nhận từ điện thoại sẽ hiện ở đây.";
         emptyLabel.TextAlign = ContentAlignment.MiddleCenter;
-        emptyLabel.ForeColor = Gray;
-        emptyLabel.BackColor = Color.White;
+        emptyLabel.Tag = "empty";
         emptyLabel.Dock = DockStyle.Fill;
         right.Controls.Add(files);
         right.Controls.Add(emptyLabel);
         right.Controls.Add(top);
 
         // ----- Bên trái: máy này và gửi file -----
-        var left = new Panel { Dock = DockStyle.Left, Size = new Size(312, 620), BackColor = Color.White };
+        var left = new Panel { Dock = DockStyle.Left, Size = new Size(312, 620), Tag = "card" };
         var logo = new PictureBox { Image = Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom };
         Put(left, logo, 16, 14, 36, 36);
         Put(left, new Label { Text = "LanShare", Font = new Font("Segoe UI", 16, FontStyle.Bold) }, 60, 16, 200, 34);
@@ -120,17 +118,18 @@ class LanShare : Form
         Put(left, new Label { Text = addresses }, 16, 88, 280, 20);
         Put(left, Hint("PIN nhận file"), 16, 112, 200, 18);
         pinLabel.Font = new Font("Segoe UI", 24, FontStyle.Bold);
-        pinLabel.ForeColor = Green;
+        pinLabel.Tag = "accent";
         Put(left, pinLabel, 12, 130, 190, 46);
         var newPin = Flat("Đổi PIN", false);
         Put(left, newPin, 208, 138, 88, 30);
         Put(left, Hint("Tự đổi PIN"), 16, 185, 100, 22);
         rotate.DropDownStyle = ComboBoxStyle.DropDownList;
+        rotate.FlatStyle = FlatStyle.Flat;
         rotate.Items.AddRange(IntervalNames);
         rotate.SelectedIndex = Math.Max(0, Array.IndexOf(Intervals, interval));
         Put(left, rotate, 120, 181, 176, 26);
 
-        Put(left, new Label { BackColor = Color.FromArgb(229, 231, 235) }, 16, 220, 280, 1);
+        Put(left, new Label { Tag = "line" }, 16, 220, 280, 1);
         Put(left, Caption("GỬI ĐẾN"), 16, 232, 200, 20);
         Put(left, Hint("IP máy nhận"), 16, 258, 100, 22);
         Put(left, host, 120, 255, 112, 26);
@@ -144,21 +143,38 @@ class LanShare : Form
         dropHint.TextAlign = ContentAlignment.MiddleCenter;
         Put(left, dropHint, 16, 366, 280, 20);
         Put(left, bar, 16, 392, 280, 10);
+        bar.Visible = false;
         log.BorderStyle = BorderStyle.None;
         log.HorizontalScrollbar = true;
-        log.ForeColor = Gray;
         log.IntegralHeight = false;
         Put(left, log, 16, 410, 280, 112);
         log.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
         firewall = Flat("Tường lửa đang chặn - bấm để mở", false);
-        firewall.BackColor = Color.FromArgb(253, 236, 234);
-        firewall.ForeColor = Color.FromArgb(180, 35, 24);
+        firewall.Tag = "danger";
         firewall.Visible = false;
         Put(left, firewall, 16, 532, 280, 34);
         firewall.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         var setup = Flat("Cài đặt...", false);
-        Put(left, setup, 16, 574, 280, 32);
+        Put(left, setup, 16, 574, 132, 32);
         setup.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        themeBox.DropDownStyle = ComboBoxStyle.DropDownList;
+        themeBox.FlatStyle = FlatStyle.Flat;
+        themeBox.Items.AddRange(Theme.Names);
+        themeBox.SelectedIndex = theme;
+        Put(left, themeBox, 156, 577, 140, 28);
+        themeBox.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        host.BorderStyle = peerPin.BorderStyle = BorderStyle.FixedSingle;
+
+        // Windows không tô tối tiêu đề cột của ListView nên tự vẽ
+        files.OwnerDraw = true;
+        files.DrawItem += (s, e) => e.DrawDefault = true;
+        files.DrawSubItem += (s, e) => e.DrawDefault = true;
+        files.DrawColumnHeader += (s, e) =>
+        {
+            using (var back = new SolidBrush(Theme.Soft)) e.Graphics.FillRectangle(back, e.Bounds);
+            TextRenderer.DrawText(e.Graphics, e.Header.Text, files.Font, Rectangle.Inflate(e.Bounds, -6, 0), Theme.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        };
 
         Controls.Add(right);
         Controls.Add(left);
@@ -171,7 +187,6 @@ class LanShare : Form
         thumbs.ColorDepth = ColorDepth.Depth32Bit;
         thumbs.ImageSize = new Size((int)(96 * scale), (int)(96 * scale));
 
-        var menu = new ContextMenuStrip();
         menu.Items.Add("Mở", null, delegate { OpenSelected(); });
         menu.Items.Add("Hiện trong thư mục", null, delegate
         {
@@ -184,6 +199,22 @@ class LanShare : Form
         });
         files.ContextMenuStrip = menu;
         files.ItemActivate += delegate { OpenSelected(); };
+
+        themeBox.SelectedIndexChanged += delegate
+        {
+            theme = themeBox.SelectedIndex;
+            SaveConfig();
+            ApplyTheme();
+        };
+        // Đổi theo khi Windows chuyển sáng/tối
+        Microsoft.Win32.UserPreferenceChangedEventHandler system = (s, e) => Ui(() =>
+        {
+            bool was = Theme.Dark;
+            Theme.Use(theme);
+            if (was != Theme.Dark) ApplyTheme();
+        });
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += system;
+        FormClosed += delegate { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= system; };
 
         newPin.Click += delegate { ChangePin("Đã đổi PIN"); };
         rotate.SelectedIndexChanged += delegate { interval = Intervals[rotate.SelectedIndex]; SaveConfig(); };
@@ -199,6 +230,7 @@ class LanShare : Form
         {
             files.View = files.View == View.LargeIcon ? View.Details : View.LargeIcon;
             view.Text = files.View == View.LargeIcon ? "Xem dạng danh sách" : "Xem dạng lưới";
+            if (files.View == View.Details) files.Columns[2].Width = -2; // lấp hết chiều ngang
         };
         setup.Click += delegate { RunSetup(); };
         firewall.Click += delegate
@@ -215,6 +247,7 @@ class LanShare : Form
         clock.Tick += delegate { RotateIfDue(); };
         Shown += delegate
         {
+            ApplyTheme();
             Watch();
             ShowFiles();
             clock.Start();
@@ -233,17 +266,35 @@ class LanShare : Form
 
     static Label Caption(string text)
     {
-        return new Label { Text = text, ForeColor = Green, Font = new Font("Segoe UI", 9, FontStyle.Bold) };
+        return new Label { Text = text, Tag = "accent", Font = new Font("Segoe UI", 9, FontStyle.Bold) };
     }
 
-    static Label Hint(string text) { return new Label { Text = text, ForeColor = Gray }; }
+    static Label Hint(string text) { return new Label { Text = text, Tag = "sub" }; }
+
+    void ApplyTheme()
+    {
+        Theme.Use(theme);
+        Theme.Apply(this);
+        Theme.Apply(menu);
+        if (IsHandleCreated && watcher != null) ShowFiles(); // vẽ lại ảnh thu nhỏ trên nền mới
+    }
+
+    static int SavedTheme()
+    {
+        int value = 0;
+        if (File.Exists(Config))
+        {
+            var lines = File.ReadAllLines(Config);
+            if (lines.Length > 6) int.TryParse(lines[6], out value);
+        }
+        return value >= 0 && value < Theme.Names.Length ? value : 0;
+    }
 
     static Button Flat(string text, bool filled)
     {
         var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
         button.FlatAppearance.BorderSize = 0;
-        button.BackColor = filled ? Green : Soft;
-        button.ForeColor = filled ? Color.White : Green;
+        if (filled) button.Tag = "fill";
         if (filled) button.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
         return button;
     }
@@ -269,6 +320,7 @@ class LanShare : Form
         peerPin.Text = line(2);
         if (line(3).Length > 0) inbox = line(3);
         if (int.TryParse(line(4), out saved)) interval = saved;
+        theme = SavedTheme();
         pinSetAt = long.TryParse(line(5), out ticks) ? new DateTime(ticks, DateTimeKind.Utc) : DateTime.UtcNow;
         if (pin == 0 || interval == -1 || Due()) { pin = RandomPin(); pinSetAt = DateTime.UtcNow; }
         pinLabel.Text = Spaced(pin);
@@ -280,7 +332,7 @@ class LanShare : Form
     {
         Directory.CreateDirectory(Data);
         File.WriteAllLines(Config, new[] { pin.ToString(), host.Text.Trim(), peerPin.Text.Trim(), inbox,
-            interval.ToString(), pinSetAt.Ticks.ToString() });
+            interval.ToString(), pinSetAt.Ticks.ToString(), theme.ToString() });
     }
 
     static int RandomPin()
@@ -381,7 +433,7 @@ class LanShare : Form
         {
             for (int i = 0; i < found.Count && load == listing; i++)
             {
-                var image = Shell.Thumbnail(found[i].FullName, size);
+                var image = Shell.Thumbnail(found[i].FullName, size, Theme.Field);
                 if (image == null) continue;
                 int index = i;
                 Ui(() =>
@@ -447,7 +499,7 @@ class LanShare : Form
 
     void Say(string text) { Ui(() => { log.Items.Add(DateTime.Now.ToString("HH:mm  ") + text); log.TopIndex = log.Items.Count - 1; }); }
 
-    void Progress(int percent) { Ui(() => bar.Value = percent); }
+    void Progress(int percent) { Ui(() => { bar.Value = percent; bar.Visible = percent < 100; }); }
 
     void SendFiles(string[] paths)
     {

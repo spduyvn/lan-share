@@ -31,7 +31,7 @@ static class Shell
     [DllImport("msimg32.dll")]
     static extern bool AlphaBlend(IntPtr to, int x, int y, int w, int h, IntPtr from, int sx, int sy, int sw, int sh, BLEND blend);
 
-    public static Bitmap Thumbnail(string path, Size size)
+    public static Bitmap Thumbnail(string path, Size size, Color background)
     {
         try
         {
@@ -48,7 +48,7 @@ static class Shell
             var canvas = new Bitmap(size.Width, size.Height);
             using (var g = Graphics.FromImage(canvas))
             {
-                g.Clear(Color.White);
+                g.Clear(background);
                 var to = g.GetHdc();
                 var from = CreateCompatibleDC(to);
                 var old = SelectObject(from, handle);
