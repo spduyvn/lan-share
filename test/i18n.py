@@ -272,6 +272,11 @@ Lối tắt|Shortcuts
 Tường lửa (cần quyền quản trị)|Firewall (needs administrator)
 Xoá app|Remove app
 Đã gỡ LanShare.|LanShare was uninstalled.
+Bấm để mở|Click to open
+Bấm để mở liên kết|Click to open the link
+Chạm để mở|Tap to open
+Mở liên kết|Open link
+Gửi clipboard|Send clipboard
 Đã gỡ, trừ:\\n\\n|Uninstalled, except:\\n\\n
 """
 

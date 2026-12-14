@@ -36,6 +36,22 @@ Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau *
 - **Ảnh chưa gửi:** chọn mọi ảnh/video chưa từng gửi tới thiết bị đang chọn.
 - Tiến độ có tốc độ, thời gian còn lại và nút **Huỷ**.
 
+## Gửi khi không cùng mạng (Tailscale)
+
+[Tailscale](https://tailscale.com/download) tạo một mạng riêng giữa các máy của bạn qua internet; LanShare dùng nó như mạng nội bộ. Gói cá nhân miễn phí.
+
+1. **Khi còn ở cùng mạng**, gửi thử một file giữa hai máy bằng PIN để chúng lưu nhau.
+2. Cài Tailscale trên laptop và điện thoại, đăng nhập **cùng một tài khoản**, bật lên ở cả hai.
+3. Xem IP Tailscale (dạng `100.x.y.z`) của máy nhận trong app Tailscale.
+4. Trên máy gửi, chọn thiết bị đã lưu rồi **thay ô IP bằng IP Tailscale**, gửi như thường, không cần PIN.
+
+Lưu ý:
+
+- Nút **Tìm** và quét QR không dùng được qua Tailscale, phải nhập IP.
+- Muốn gửi cả hai chiều thì app bên nhận phải đang chạy.
+- Về lại cùng mạng, bấm **Tìm** để cập nhật lại IP nội bộ.
+- Laptop gửi sang điện thoại được mà chiều ngược lại không được thì thường là do tường lửa Windows đang chặn địa chỉ `100.x`.
+
 ## Từ bản 6.0
 
 - **Gửi tiếp:** đứt mạng thì tự thử lại và gửi tiếp từ chỗ dở (file dở dang giữ tối đa 7 ngày).
@@ -44,6 +60,8 @@ Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau *
 - **Hỏi trước khi nhận:** bật trong cài đặt của máy nhận.
 - **Ctrl+Alt+V** (Windows): gửi ngay clipboard tới máy đang chọn. Đổi hoặc tắt phím trong **Cài đặt...**
 - **Chuột phải** vào file hay thư mục > *Gửi tới điện thoại* (Windows 11: trong *Show more options*).
+- **Mở nhanh:** bấm thông báo đã nhận để mở file; văn bản có đường link thì mở được bằng trình duyệt.
+- **Ô cài đặt nhanh** (Android): thêm ô *LanShare clipboard* vào thanh cài đặt nhanh để gửi clipboard tới máy đang chọn.
 - **Ngôn ngữ:** Tiếng Việt hoặc English, chọn trong phần cài đặt của mỗi app. Bảng dịch ở `test/i18n.py`.
 - **Cập nhật/gỡ:** trong **Cài đặt...** có *Gửi bản cập nhật sang điện thoại* và *Gỡ cài đặt*.
 

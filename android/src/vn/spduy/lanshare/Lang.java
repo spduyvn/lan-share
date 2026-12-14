@@ -57,6 +57,8 @@ public final class Lang {
         add("Bấm Ctrl+V để dán chữ, file, thư mục hoặc ảnh chụp màn hình", "Press Ctrl+V to paste text, files, folders or a screenshot");
         add("Bấm vào ô rồi nhấn tổ hợp mới, Delete để tắt", "Click the box, press a new combination; Delete turns it off");
         add("Bấm đúp biểu tượng ở khay để mở lại.", "Double-click the tray icon to reopen.");
+        add("Bấm để mở", "Click to open");
+        add("Bấm để mở liên kết", "Click to open the link");
         add("Bật", "On");
         add("Bật nhận nền?", "Turn background receiving on?");
         add("Bỏ chọn", "Clear");
@@ -75,6 +77,7 @@ public final class Lang {
         add("Chưa mở được tường lửa", "Could not change the firewall");
         add("Chưa mở được tường lửa. Bạn có thể bấm lại trong app.", "Could not change the firewall. You can retry in the app.");
         add("Chạm để cài", "Tap to install");
+        add("Chạm để mở", "Tap to open");
         add("Chạy ở khay", "Tray mode");
         add("Chỉ cho người bạn tin cậy quét mã này.", "Only let people you trust scan this code.");
         add("Chỉ đồng ý nếu bạn vừa quét mã trên máy của mình.", "Only accept if you just scanned a code on your own computer.");
@@ -122,6 +125,7 @@ public final class Lang {
         add("Gửi", "Send");
         add("Gửi ", "Send");
         add("Gửi bản cập nhật sang điện thoại", "Send update to phone");
+        add("Gửi clipboard", "Send clipboard");
         add("Gửi không thành công", "Sending failed");
         add("Gửi thư mục", "Send folder");
         add("Gửi tới điện thoại", "Send to phone");
@@ -188,6 +192,7 @@ public final class Lang {
         add("Một số mục chưa làm được:\n\n", "Some items failed:\n\n");
         add("Mở", "Open");
         add("Mở LanShare", "Open LanShare");
+        add("Mở liên kết", "Open link");
         add("Mở thư mục", "Open folder");
         add("Ngày nhận", "Received");
         add("Nhận", "Accept");

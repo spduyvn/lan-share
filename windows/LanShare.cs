@@ -9,15 +9,16 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.4.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.3";
+    public const string Version = "6.4";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -286,7 +287,7 @@ class LanShare : Form
         notify.Text = "LanShare";
         notify.ContextMenuStrip = trayMenu;
         notify.DoubleClick += delegate { ShowWindow(); };
-        notify.BalloonTipClicked += delegate { ShowWindow(); };
+        notify.BalloonTipClicked += delegate { if (balloonClick != null) balloonClick(); else ShowWindow(); };
 
         themeBox.SelectedIndexChanged += delegate
         {
@@ -379,6 +380,7 @@ class LanShare : Form
             {
                 e.Cancel = true;
                 Hide();
+                balloonClick = null;
                 if (!toldTray) notify.ShowBalloonTip(3000, L.T("LanShare vẫn đang chạy"), L.T("Bấm đúp biểu tượng ở khay để mở lại."), ToolTipIcon.Info);
                 toldTray = true;
             }
@@ -658,8 +660,11 @@ class LanShare : Form
 
     void OpenSelected()
     {
-        if (files.SelectedItems.Count == 0) return;
-        var path = (string)files.SelectedItems[0].Tag;
+        if (files.SelectedItems.Count > 0) OpenFile((string)files.SelectedItems[0].Tag);
+    }
+
+    void OpenFile(string path)
+    {
         // File do máy khác gửi tới: hỏi trước khi chạy chương trình
         var risky = new[] { ".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".ps1", ".vbs", ".js", ".hta", ".jar", ".reg", ".lnk" };
         if (File.Exists(path) && risky.Contains(Path.GetExtension(path).ToLowerInvariant())
@@ -714,12 +719,24 @@ class LanShare : Form
 
     void Say(string text) { Ui(() => { log.Items.Add(DateTime.Now.ToString("HH:mm  ") + text); log.TopIndex = log.Items.Count - 1; }); }
 
-    void Balloon(string title, string text)
+    // Việc cần làm khi bấm vào thông báo đang hiện; null thì chỉ mở cửa sổ
+    Action balloonClick;
+
+    void Balloon(string title, string text, Action click = null)
     {
         Ui(() =>
         {
-            if (!Visible || Form.ActiveForm != this) notify.ShowBalloonTip(4000, title, text, ToolTipIcon.Info);
+            if (Visible && Form.ActiveForm == this) return;
+            balloonClick = click;
+            notify.ShowBalloonTip(4000, title, text, ToolTipIcon.Info);
         });
+    }
+
+    // Đường link http/https đầu tiên trong đoạn văn bản, hoặc null
+    static string FirstLink(string text)
+    {
+        var found = Regex.Match(text, "https?://[^\\s<>\"]+", RegexOptions.IgnoreCase);
+        return found.Success ? found.Value.TrimEnd('.', ',', ';', ':', '!', '?', ')', ']', '}', '\'') : null;
     }
 
     void SendPaths(string[] paths)
@@ -1062,7 +1079,11 @@ class LanShare : Form
         {
             var name = Path.GetFileName(got.Path);
             Say(L.T("Đã nhận ") + name);
-            Balloon(L.T("Đã nhận từ ") + got.Sender, name);
+            var path = got.Path;
+            // Một file thì mở file, gửi cả loạt thì mở thư mục chứa
+            Action click = () => OpenFile(path);
+            if (got.Count > 1) click = () => Process.Start("explorer.exe", "/select,\"" + path + "\"");
+            Balloon(L.T("Đã nhận từ ") + got.Sender, name + "\n" + L.T("Bấm để mở"), click);
             return;
         }
         Ui(() =>
@@ -1074,7 +1095,19 @@ class LanShare : Form
             }
             catch (Exception e) { Say(L.T("Không chép được vào clipboard: ") + e.Message); }
         });
-        Balloon(L.T("Văn bản từ ") + got.Sender + L.T(" (đã chép)"), got.Text.Length > 120 ? got.Text.Substring(0, 120) + "..." : got.Text);
+        var preview = got.Text.Length > 120 ? got.Text.Substring(0, 120) + "..." : got.Text;
+        var link = FirstLink(got.Text);
+        Action open = null;
+        if (link != null)
+        {
+            preview += "\n" + L.T("Bấm để mở liên kết");
+            open = () =>
+            {
+                try { Process.Start(link); }
+                catch (Exception e) { Say(L.T("Không mở được: ") + e.Message); }
+            };
+        }
+        Balloon(L.T("Văn bản từ ") + got.Sender + L.T(" (đã chép)"), preview, open);
     }
 
     // ----- Tìm máy -----

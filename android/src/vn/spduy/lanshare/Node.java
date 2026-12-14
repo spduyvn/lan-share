@@ -38,6 +38,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Phần chạy mạng, dùng chung cho màn hình và dịch vụ chạy nền: nhận, gửi, tìm máy, PIN.
@@ -66,6 +68,9 @@ final class Node {
     private static final String CHANNEL_STATUS = "status", CHANNEL_RECEIVED = "received";
     private static final int BROWSE_LIMIT = 1000;
     private static Node instance;
+    /** Đường link http/https, không lấy dấu câu dính ở cuối. */
+    private static final Pattern LINK =
+            Pattern.compile("https?://[^\\s<>\"]*[^\\s<>\".,;:!?)\\]}']", Pattern.CASE_INSENSITIVE);
 
     /** Câu hỏi "nhận hay không" đang chờ trả lời từ thông báo. */
     private final Map<Integer, Consumer<Boolean>> questions = new HashMap<>();
@@ -249,14 +254,42 @@ final class Node {
     }
 
     private void popup(String title, String text) {
-        Notification note = new Notification.Builder(context, CHANNEL_RECEIVED)
+        notifications.notify(notificationId++, note(title, text).build());
+    }
+
+    private Notification.Builder note(String title, String text) {
+        return new Notification.Builder(context, CHANNEL_RECEIVED)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setContentIntent(openApp())
-                .setAutoCancel(true)
-                .build();
+                .setAutoCancel(true);
+    }
+
+    private PendingIntent view(Intent intent) {
+        return PendingIntent.getActivity(context, notificationId, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    /** Thông báo đã nhận file: chạm là mở file. */
+    private void popupFile(String title, String text, Uri file) {
+        String type = context.getContentResolver().getType(file);
+        Intent open = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(file, type == null ? "*/*" : type)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Notification note = note(title, text + "\n" + Lang.t("Chạm để mở")).setContentIntent(view(open)).build();
         notifications.notify(notificationId++, note);
+    }
+
+    /** Văn bản có đường link thì thêm nút mở bằng trình duyệt. */
+    private void popupText(String title, String text) {
+        Notification.Builder note = note(title, text).setStyle(new Notification.BigTextStyle().bigText(text));
+        Matcher link = LINK.matcher(text);
+        if (link.find()) {
+            Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(link.group()).normalizeScheme());
+            note.addAction(new Notification.Action.Builder(null, Lang.t("Mở liên kết"), view(open)).build());
+        }
+        notifications.notify(notificationId++, note.build());
     }
 
     // ----- Theo dõi tiến độ, huỷ -----
@@ -328,6 +361,11 @@ final class Node {
 
     /** Gửi lần lượt; onSuccess chạy trên luồng giao diện nếu gửi hết. */
     void send(String target, int code, List<Outgoing> items, Runnable onSuccess) {
+        send(target, code, items, onSuccess, null);
+    }
+
+    /** onEnd nhận câu kết quả cuối cùng, dù gửi được hay không. */
+    void send(String target, int code, List<Outgoing> items, Runnable onSuccess, Consumer<String> onEnd) {
         Proto.Job job = new Proto.Job();
         // Đăng ký ngay để nút Huỷ dùng được cả khi còn chờ đợt trước
         track(job, Lang.t("Gửi"));
@@ -360,6 +398,8 @@ final class Node {
                 say(job.cancelled ? Lang.t("Đã huỷ sau ") + done + "/" + items.size() + Lang.t(" mục") : Lang.t("Lỗi: ") + e.getMessage());
             } finally {
                 untrack(job);
+                // Xếp sau lời gọi say() ở trên nên status đã là câu kết quả
+                if (onEnd != null) main.post(() -> onEnd.accept(status));
             }
         });
     }
@@ -679,7 +719,7 @@ final class Node {
                     else if (got.text != null) deliverText(got);
                     else {
                         say(Lang.t("Đã nhận ") + got.path);
-                        popup(Lang.t("Đã nhận từ ") + got.sender, got.path);
+                        popupFile(Lang.t("Đã nhận từ ") + got.sender, got.path, downloads.uri);
                         main.post(() -> {
                             if (listener != null) listener.received();
                         });
@@ -700,7 +740,7 @@ final class Node {
             context.getSystemService(ClipboardManager.class)
                     .setPrimaryClip(ClipData.newPlainText("LanShare", got.text));
             say(Lang.t("Văn bản từ ") + got.sender + Lang.t(" đã vào clipboard: ") + got.text);
-            popup(Lang.t("Văn bản từ ") + got.sender + Lang.t(" (đã chép)"), got.text);
+            popupText(Lang.t("Văn bản từ ") + got.sender + Lang.t(" (đã chép)"), got.text);
         });
     }
 
