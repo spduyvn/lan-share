@@ -33,6 +33,7 @@ public class Job
 {
     public volatile bool Cancelled;
     public long Done, Total;
+    public long Moved; // byte thật sự đi qua mạng, dùng để tính tốc độ
     TcpClient current;
     public Action Progress;
 
@@ -50,6 +51,13 @@ public class Job
     }
 
     public void Add(long bytes)
+    {
+        Moved += bytes;
+        Skip(bytes);
+    }
+
+    // Phần máy nhận đã có sẵn: tính vào tiến độ, không tính vào tốc độ
+    public void Skip(long bytes)
     {
         Done += bytes;
         if (Progress != null) Progress();
@@ -176,7 +184,7 @@ public static class Proto
             if (offset > 0)
             {
                 data.Position = offset;
-                job.Add(offset);
+                job.Skip(offset);
             }
             var buffer = new byte[Chunk];
             for (long left = size - offset; left > 0; )
@@ -341,7 +349,7 @@ public static class Proto
                 file.Position = offset;
                 WriteBE(reply, offset, 8);
                 channel.Send(reply.ToArray());
-                job.Add(offset);
+                job.Skip(offset);
                 Pull(channel, file, info.Size - offset, job);
             }
             lock (typeof(Proto))

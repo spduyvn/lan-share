@@ -37,6 +37,7 @@ public final class Proto {
     public static class Job {
         public volatile boolean cancelled;
         public volatile long done, total;
+        volatile long moved; // byte thật sự đi qua mạng, dùng để tính tốc độ
         public Runnable progress;
         private volatile Socket current;
 
@@ -55,6 +56,12 @@ public final class Proto {
         }
 
         void add(long bytes) {
+            moved += bytes;
+            skip(bytes);
+        }
+
+        /** Phần máy nhận đã có sẵn: tính vào tiến độ, không tính vào tốc độ. */
+        void skip(long bytes) {
             done += bytes;
             if (progress != null) progress.run();
         }
@@ -192,7 +199,7 @@ public final class Proto {
             if (offset < 0 || offset > size) throw new IOException(Lang.t("Máy nhận trả lời lạ"));
             if (offset > 0) {
                 skip(data, offset);
-                job.add(offset);
+                job.skip(offset);
             }
             byte[] buffer = new byte[CHUNK];
             for (long left = size - offset; left > 0; ) {
@@ -333,7 +340,7 @@ public final class Proto {
                     try (OutputStream f = file) {
                         reply.writeLong(offset);
                         channel.send(replyBytes.toByteArray());
-                        job.add(offset);
+                        job.skip(offset);
                         pull(channel, f, result.size - offset, job);
                     }
                     ok = true;

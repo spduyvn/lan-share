@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -23,7 +24,8 @@ class BrowseForm : Form
     readonly ListView view = new ListView();
     readonly ImageList thumbs = new ImageList();
     readonly Label status = new Label();
-    readonly Button download, reload;
+    readonly Button download, reload, cancel;
+    readonly ProgressBar bar = new ProgressBar();
     Job listing = new Job(), transfer;
 
     public BrowseForm(Icon icon, string host, Peers book, string inbox)
@@ -45,11 +47,17 @@ class BrowseForm : Form
         download.SetBounds(12, 9, 110, 30);
         reload = new Button { Text = L.T("Tải lại"), FlatStyle = FlatStyle.Flat };
         reload.SetBounds(130, 9, 90, 30);
+        cancel = new Button { Text = L.T("Huỷ"), FlatStyle = FlatStyle.Flat, Visible = false };
+        cancel.SetBounds(718, 9, 90, 30);
+        cancel.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        bar.SetBounds(0, 45, 820, 3);
+        bar.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+        bar.Visible = false;
         status.Tag = "sub";
         status.AutoEllipsis = true;
-        status.SetBounds(232, 15, 576, 20);
+        status.SetBounds(232, 15, 478, 20);
         status.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        top.Controls.AddRange(new Control[] { download, reload, status });
+        top.Controls.AddRange(new Control[] { download, reload, status, cancel, bar });
         view.Dock = DockStyle.Fill;
         view.BorderStyle = BorderStyle.None;
         view.LargeImageList = thumbs;
@@ -71,6 +79,7 @@ class BrowseForm : Form
         };
         download.Click += delegate { Download(); };
         reload.Click += delegate { Reload(); };
+        cancel.Click += delegate { if (transfer != null) transfer.Cancel(); };
         Load += delegate { Theme.Apply(this); Reload(); };
         FormClosed += delegate
         {
@@ -188,6 +197,19 @@ class BrowseForm : Form
         var items = view.SelectedItems.Cast<ListViewItem>().Select(i => (Item)i.Tag).ToList();
         var job = transfer = new Job();
         download.Enabled = false;
+        bar.Value = 0;
+        bar.Visible = cancel.Visible = true;
+        long all = items.Sum(i => i.Size), shown = -1000;
+        var watch = Stopwatch.StartNew();
+        string current = "";
+        job.Progress = () =>
+        {
+            if (watch.ElapsedMilliseconds - shown < 300) return;
+            shown = watch.ElapsedMilliseconds;
+            int percent;
+            var text = LanShare.Pace(job, all, watch.Elapsed.TotalSeconds, out percent) + " · " + current;
+            Ui(() => { bar.Value = percent; status.Text = text; });
+        };
         new Thread(() =>
         {
             int done = 0;
@@ -197,7 +219,8 @@ class BrowseForm : Form
                 using (var session = new Proto.BrowseSession(host, Proto.TcpPort, book, job))
                     foreach (var item in items)
                     {
-                        Say(L.T("Đang tải ") + (done + 1) + "/" + items.Count + ": " + item.Name);
+                        current = (done + 1) + "/" + items.Count + ": " + item.Name;
+                        Say(L.T("Đang tải ") + current);
                         var part = Path.Combine(inbox, Guid.NewGuid().ToString("N").Substring(0, 8) + ".part");
                         try
                         {
@@ -214,12 +237,17 @@ class BrowseForm : Form
                     }
                 Say(L.T("Đã tải ") + done + L.T(" file vào ") + inbox);
             }
-            catch (Exception e) { if (!job.Cancelled) Say(L.T("Tải được ") + done + "/" + items.Count + ". " + Explain(e)); }
+            catch (Exception e)
+            {
+                Say(job.Cancelled ? L.T("Đã huỷ sau ") + done + "/" + items.Count + L.T(" mục")
+                    : L.T("Tải được ") + done + "/" + items.Count + ". " + Explain(e));
+            }
             finally
             {
                 Ui(() =>
                 {
                     transfer = null;
+                    bar.Visible = cancel.Visible = false;
                     download.Enabled = view.SelectedItems.Count > 0;
                 });
             }

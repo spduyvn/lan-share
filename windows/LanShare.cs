@@ -12,12 +12,12 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.3.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.2";
+    public const string Version = "6.3";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -977,6 +977,17 @@ class LanShare : Form
         }
     }
 
+    // "45% · 12 MB/s · còn 0:20"
+    internal static string Pace(Job job, long total, double seconds, out int percent)
+    {
+        total = Math.Max(total, 1);
+        long done = Math.Min(job.Done, total);
+        double speed = job.Moved / Math.Max(seconds, 0.001);
+        var left = TimeSpan.FromSeconds(Math.Ceiling((total - done) / Math.Max(speed, 1)));
+        percent = (int)(done * 100 / total);
+        return percent + "% · " + Readable((long)speed) + L.T("/s · còn ") + left.ToString(left.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
+    }
+
     // Hiện tiến độ, tốc độ, thời gian còn lại; cho phép huỷ
     void Track(Job job, string verb)
     {
@@ -986,11 +997,8 @@ class LanShare : Form
         {
             if (watch.ElapsedMilliseconds - shown < 300 && job.Done < job.Total) return;
             shown = watch.ElapsedMilliseconds;
-            long done = job.Done, total = Math.Max(job.Total, 1);
-            double speed = done / Math.Max(watch.Elapsed.TotalSeconds, 0.001);
-            var left = TimeSpan.FromSeconds(Math.Ceiling((total - done) / Math.Max(speed, 1)));
-            int percent = (int)Math.Min(100, done * 100 / total);
-            var text = verb + " " + percent + "% · " + Readable((long)speed) + L.T("/s · còn ") + left.ToString(left.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
+            int percent;
+            var text = verb + " " + Pace(job, job.Total, watch.Elapsed.TotalSeconds, out percent);
             Ui(() => { bar.Value = percent; status.Text = text; });
         };
         lock (jobs) jobs.Add(job);

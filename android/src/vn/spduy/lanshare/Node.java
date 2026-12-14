@@ -269,7 +269,7 @@ final class Node {
             if (now - shown[0] < 400 && job.done < job.total) return;
             shown[0] = now;
             long done = job.done, total = Math.max(job.total, 1);
-            double speed = done / Math.max((now - start) / 1000.0, 0.001);
+            double speed = job.moved / Math.max((now - start) / 1000.0, 0.001);
             long left = (long) Math.ceil((total - done) / Math.max(speed, 1));
             int value = (int) Math.min(100, done * 100 / total);
             String text = String.format(Locale.US, Lang.t("%s %d%% · %s/s · còn %d:%02d"), verb, value,
