@@ -13,13 +13,6 @@ function Invoke-Tool($tool) {
 Remove-Item -Recurse -Force $tmp, $dist -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $dist, "$tmp\classes", "$tmp\dex" | Out-Null
 
-# Windows
-$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-Invoke-Tool $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$dist\LanShare.exe" `
-    "/win32icon:$root\windows\icon.ico" "/win32manifest:$root\windows\app.manifest" `
-    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:Microsoft.CSharp.dll `
-    "$root\windows\LanShare.cs" "$root\windows\Proto.cs" "$root\windows\Setup.cs" "$root\windows\Shell.cs" "$root\windows\Theme.cs" "$root\windows\Peers.cs" "$root\windows\Instance.cs" "$root\windows\PasteBox.cs"
-
 # Android
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
 $bt = "$sdk\build-tools\36.0.0"
@@ -44,5 +37,12 @@ if (-not (Test-Path $keystore)) {
 Invoke-Tool "$bt\apksigner.bat" sign --ks $keystore --ks-pass pass:android --v4-signing-enabled false `
     --out "$dist\LanShare.apk" "$tmp\aligned.apk"
 Invoke-Tool "$bt\apksigner.bat" verify "$dist\LanShare.apk"
+
+# Windows (kem APK de gui ban cap nhat sang dien thoai)
+$csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$code = (Get-ChildItem "$root\windows\*.cs").FullName
+Invoke-Tool $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$dist\LanShare.exe" `
+    "/win32icon:$root\windows\icon.ico" "/win32manifest:$root\windows\app.manifest" "/resource:$dist\LanShare.apk,LanShare.apk" `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:Microsoft.CSharp.dll $code
 
 Get-ChildItem $dist | Select-Object Name, Length

@@ -28,6 +28,8 @@ public class ReceiveService extends Service {
             return START_NOT_STICKY;
         }
         node.start();
+        String action = intent == null ? null : intent.getAction();
+        if ("yes".equals(action) || "no".equals(action)) node.answered(intent.getIntExtra("id", 0), "yes".equals(action));
         node.serviceUpdate = () -> {
             // Android giới hạn tốc độ cập nhật thông báo
             long now = System.currentTimeMillis();

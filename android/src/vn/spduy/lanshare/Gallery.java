@@ -21,8 +21,9 @@ import java.util.concurrent.Executors;
 /** Lưới ảnh/video lấy từ MediaStore, mới nhất trước. */
 class Gallery extends BaseAdapter {
     static class Item {
-        long id, size, duration;
+        long id, size, duration, date;
         boolean video;
+        String name;
 
         /** Ghi nhớ đã gửi: đổi nội dung (kích thước) thì coi là mục mới. */
         String key() {
@@ -59,7 +60,8 @@ class Gallery extends BaseAdapter {
     static List<Item> query(Context context) {
         List<Item> items = new ArrayList<>();
         String[] columns = {MediaStore.MediaColumns._ID, MediaStore.Files.FileColumns.MEDIA_TYPE,
-                MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DURATION};
+                MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DURATION,
+                MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_ADDED};
         String where = MediaStore.Files.FileColumns.MEDIA_TYPE + " IN ("
                 + MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE + ","
                 + MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO + ")";
@@ -71,6 +73,8 @@ class Gallery extends BaseAdapter {
                 item.video = c.getInt(1) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO;
                 item.size = c.getLong(2);
                 item.duration = c.getLong(3);
+                item.name = c.getString(4);
+                item.date = c.getLong(5);
                 items.add(item);
             }
         }

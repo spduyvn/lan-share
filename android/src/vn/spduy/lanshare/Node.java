@@ -10,6 +10,9 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.database.Cursor;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
@@ -17,9 +20,11 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
+import android.util.Size;
 import android.webkit.MimeTypeMap;
 
 import java.io.*;
@@ -28,8 +33,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /**
  * Phần chạy mạng, dùng chung cho màn hình và dịch vụ chạy nền: nhận, gửi, tìm máy, PIN.
@@ -42,6 +50,9 @@ final class Node {
 
         /** File mới đã lưu vào máy. */
         void received();
+
+        /** Hỏi người dùng có/không. */
+        void ask(String question, String yes, Consumer<Boolean> answer);
     }
 
     /** Một mục chờ gửi: file (uri) hoặc đoạn văn bản. */
@@ -53,7 +64,13 @@ final class Node {
     }
 
     private static final String CHANNEL_STATUS = "status", CHANNEL_RECEIVED = "received";
+    private static final int BROWSE_LIMIT = 1000;
     private static Node instance;
+
+    /** Câu hỏi "nhận hay không" đang chờ trả lời từ thông báo. */
+    private final Map<Integer, Consumer<Boolean>> questions = new HashMap<>();
+    private final Map<String, Boolean> approved = new HashMap<>();
+    private final Object asking = new Object();
 
     static synchronized Node get(Context context) {
         if (instance == null) instance = new Node(context.getApplicationContext());
@@ -78,6 +95,8 @@ final class Node {
     volatile int pin;
     /** Số mục đã gửi xong, để màn hình biết mà cập nhật. */
     int sentCount;
+    /** Máy vừa ghép đôi, để màn hình chọn sẵn. */
+    String pairedHost;
     private volatile ServerSocket server;
     private volatile DatagramSocket discovery;
     private volatile long lastReceive;
@@ -321,19 +340,11 @@ final class Node {
                         job.total += Math.max(size[0], 0);
                     }
                 }
+                Proto.Batch batch = new Proto.Batch();
+                batch.count = items.size();
+                batch.total = job.total;
                 for (Outgoing item : items) {
-                    String id;
-                    if (item.text != null) {
-                        byte[] bytes = item.text.getBytes(StandardCharsets.UTF_8);
-                        id = Proto.send(target, Proto.TCP_PORT, code, 1, "", new ByteArrayInputStream(bytes),
-                                bytes.length, book, job);
-                    } else {
-                        String name = nameOf(item.uri, size);
-                        if (size[0] < 0) throw new IOException("Không đọc được kích thước " + name);
-                        try (InputStream in = context.getContentResolver().openInputStream(item.uri)) {
-                            id = Proto.send(target, Proto.TCP_PORT, code, 0, name, in, size[0], book, job);
-                        }
-                    }
+                    String id = sendOne(target, code, item, batch, job);
                     if (item.sentKey != null) markSent(id, item.sentKey);
                     done++;
                 }
@@ -345,6 +356,74 @@ final class Node {
                 });
             } catch (Exception e) {
                 say(job.cancelled ? "Đã huỷ sau " + done + "/" + items.size() + " mục" : "Lỗi: " + e.getMessage());
+            } finally {
+                untrack(job);
+            }
+        });
+    }
+
+    private long modifiedOf(Uri uri) {
+        // Tên cột khác nhau giữa thư viện ảnh và trình chọn file
+        try (Cursor c = context.getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                for (String column : new String[]{"last_modified", MediaStore.MediaColumns.DATE_MODIFIED}) {
+                    int i = c.getColumnIndex(column);
+                    if (i >= 0 && !c.isNull(i)) return c.getLong(i);
+                }
+            }
+        }
+        return 0;
+    }
+
+    /** Đứt mạng giữa chừng thì tự thử lại, máy nhận cho biết đã có bao nhiêu để gửi tiếp. */
+    private String sendOne(String target, int code, Outgoing item, Proto.Batch batch, Proto.Job job) throws IOException {
+        long[] size = new long[1];
+        byte[] text = item.text == null ? null : item.text.getBytes(StandardCharsets.UTF_8);
+        String name = "";
+        byte[] key = null;
+        if (text == null) {
+            name = nameOf(item.uri, size);
+            if (size[0] < 0) throw new IOException("Không đọc được kích thước " + name);
+            key = Proto.transferKey(name, size[0], modifiedOf(item.uri));
+        } else size[0] = text.length;
+        long before = job.done;
+        for (int attempt = 1; ; attempt++) {
+            job.done = before;
+            try (InputStream in = text != null ? new ByteArrayInputStream(text)
+                    : context.getContentResolver().openInputStream(item.uri)) {
+                return Proto.send(target, Proto.TCP_PORT, code, text != null ? Proto.TEXT : Proto.FILE, name, in,
+                        size[0], key, batch, book, job);
+            } catch (Proto.Rejected e) {
+                throw e;
+            } catch (IOException e) {
+                if (job.cancelled || attempt == 4) throw e;
+            }
+            say("Mất kết nối, thử lại lần " + attempt + "...");
+            for (int i = 0; i < attempt * 20 && !job.cancelled; i++) {
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException e) {
+                    throw new IOException(e);
+                }
+            }
+            if (job.cancelled) throw new IOException("Đã huỷ");
+        }
+    }
+
+    /** Ghép đôi từ mã QR: chỉ bắt tay, không gửi file. */
+    void pair(String target, int code) {
+        Proto.Job job = track(new Proto.Job(), "Ghép đôi");
+        sender.execute(() -> {
+            try {
+                Proto.send(target, Proto.TCP_PORT, code, Proto.PAIR, "", null, 0, null, new Proto.Batch(), book, job);
+                say("Đã ghép đôi với máy " + target);
+                main.post(() -> {
+                    prefs.edit().putString("host", target).apply();
+                    pairedHost = target;
+                    notifyChanged();
+                });
+            } catch (Exception e) {
+                say("Không ghép đôi được: " + e.getMessage());
             } finally {
                 untrack(job);
             }
@@ -363,11 +442,30 @@ final class Node {
 
     // ----- Nhận -----
 
-    /** Lưu vào Download/LanShare qua MediaStore, không cần xin quyền bộ nhớ. */
+    /** Lưu vào Download/LanShare qua MediaStore, không cần xin quyền bộ nhớ. File dở dang được nhớ để ghi tiếp. */
     private class Downloads implements Proto.Sink {
-        private Uri uri;
+        Uri uri;
+        private String remember;
 
-        public OutputStream open(String path) throws IOException {
+        public long partial(String key) {
+            String saved = prefs.getString("part:" + key, null);
+            if (saved == null) return 0;
+            try (ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(Uri.parse(saved), "r")) {
+                return Math.max(file.getStatSize(), 0);
+            } catch (Exception gone) { // Android tự xoá file dở dang sau vài ngày
+                prefs.edit().remove("part:" + key).apply();
+                return 0;
+            }
+        }
+
+        public OutputStream open(String path, String key, long offset) throws IOException {
+            remember = "part:" + key;
+            String saved = prefs.getString(remember, null);
+            if (saved != null) {
+                uri = Uri.parse(saved);
+                if (offset > 0) return context.getContentResolver().openOutputStream(uri, "wa");
+                context.getContentResolver().delete(uri, null, null);
+            }
             int slash = path.lastIndexOf('/');
             String name = path.substring(slash + 1);
             String folder = Environment.DIRECTORY_DOWNLOADS + "/LanShare";
@@ -381,10 +479,14 @@ final class Node {
             if (type != null) values.put(MediaStore.MediaColumns.MIME_TYPE, type);
             uri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
             if (uri == null) throw new IOException("Không tạo được file");
+            prefs.edit().putString(remember, uri.toString()).apply();
             return context.getContentResolver().openOutputStream(uri);
         }
 
-        public void close(boolean ok) {
+        public void close(boolean ok, boolean discard) {
+            // Đứt mạng thì giữ nguyên để lần sau ghi tiếp
+            if (!ok && !discard) return;
+            prefs.edit().remove(remember).apply();
             if (!ok) {
                 context.getContentResolver().delete(uri, null, null);
                 return;
@@ -393,6 +495,166 @@ final class Node {
             values.put(MediaStore.MediaColumns.IS_PENDING, 0);
             context.getContentResolver().update(uri, values, null, null);
         }
+    }
+
+    /** Thư viện ảnh cho laptop đã ghép đôi duyệt. */
+    private class Media implements Proto.Library {
+        private final Map<String, Gallery.Item> items = new HashMap<>();
+
+        public byte[] list() throws IOException {
+            StringBuilder lines = new StringBuilder();
+            int count = 0;
+            for (Gallery.Item item : Gallery.query(context)) {
+                String id = (item.video ? "v" : "i") + item.id;
+                items.put(id, item);
+                String name = item.name == null ? id : item.name.replace('\t', ' ').replace('\n', ' ');
+                lines.append(id).append('\t').append(item.video ? 1 : 0).append('\t').append(item.size)
+                        .append('\t').append(item.date).append('\t').append(name).append('\n');
+                if (++count == BROWSE_LIMIT) break;
+            }
+            return lines.toString().getBytes(StandardCharsets.UTF_8);
+        }
+
+        /** Chỉ cho lấy đúng ảnh, video trong thư viện. */
+        private Gallery.Item find(String id) throws IOException {
+            if (items.isEmpty()) list();
+            Gallery.Item item = items.get(id);
+            if (item == null) throw new IOException("Không còn file này");
+            return item;
+        }
+
+        public byte[] thumbnail(String id) throws IOException {
+            Bitmap bitmap = context.getContentResolver().loadThumbnail(find(id).uri(), new Size(240, 240), null);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 75, bytes);
+            return bytes.toByteArray();
+        }
+
+        public Proto.Source open(String id) throws IOException {
+            Gallery.Item item = find(id);
+            long[] size = new long[1];
+            String name = nameOf(item.uri(), size);
+            if (size[0] < 0) throw new IOException("Không đọc được " + name);
+            return new Proto.Source(name, size[0], context.getContentResolver().openInputStream(item.uri()));
+        }
+    }
+
+    private class Decide implements Proto.Gate {
+        public boolean approve(Proto.Received info) {
+            if (!prefs.getBoolean("ask", false)) return true;
+            synchronized (asking) {
+                Boolean known = approved.get(info.batchId);
+                if (known != null) return known;
+                String what = info.kind == Proto.TEXT ? "một đoạn văn bản"
+                        : info.count > 1 ? info.count + " file (" + readable(info.total) + ")"
+                        : info.name + " (" + readable(info.size) + ")";
+                boolean answer = askUser(info.sender + " muốn gửi " + what);
+                approved.put(info.batchId, answer);
+                return answer;
+            }
+        }
+
+        public Proto.Library library() {
+            if (!prefs.getBoolean("browse", false)) return null;
+            say("Máy đã ghép đôi đang xem thư viện ảnh");
+            return new Media();
+        }
+    }
+
+    private String readable(long bytes) {
+        return android.text.format.Formatter.formatShortFileSize(context, bytes);
+    }
+
+    /** Chờ người dùng trả lời tối đa 60 giây, qua hộp thoại nếu app đang mở, không thì qua thông báo. */
+    private boolean askUser(String question) {
+        CountDownLatch done = new CountDownLatch(1);
+        boolean[] result = {false};
+        Consumer<Boolean> answer = yes -> {
+            result[0] = yes;
+            done.countDown();
+        };
+        int id = notificationId++;
+        main.post(() -> {
+            if (listener != null) {
+                listener.ask(question + ".", "Nhận", answer);
+                return;
+            }
+            questions.put(id, answer);
+            Notification note = new Notification.Builder(context, CHANNEL_RECEIVED)
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("Nhận file?")
+                    .setContentText(question)
+                    .setStyle(new Notification.BigTextStyle().bigText(question))
+                    .addAction(reply(id, true, "Nhận"))
+                    .addAction(reply(id, false, "Từ chối"))
+                    .build();
+            notifications.notify(id, note);
+        });
+        try {
+            done.await(60, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        main.post(() -> {
+            questions.remove(id);
+            notifications.cancel(id);
+        });
+        return result[0];
+    }
+
+    private Notification.Action reply(int id, boolean yes, String label) {
+        Intent intent = new Intent(context, ReceiveService.class).setAction(yes ? "yes" : "no").putExtra("id", id);
+        PendingIntent pending = PendingIntent.getService(context, id * 2 + (yes ? 1 : 0), intent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Action.Builder(null, label, pending).build();
+    }
+
+    void answered(int id, boolean yes) {
+        Consumer<Boolean> answer = questions.remove(id);
+        if (answer != null) answer.accept(yes);
+        notifications.cancel(id);
+    }
+
+    /** File APK nhận được có phải bản LanShare mới hơn không; nếu phải thì mời cài. */
+    private void offerUpdate(Uri apk) {
+        File copy = new File(context.getCacheDir(), "update.apk");
+        try (InputStream in = context.getContentResolver().openInputStream(apk);
+             OutputStream out = new FileOutputStream(copy)) {
+            byte[] buffer = new byte[65536];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        } catch (IOException e) {
+            return;
+        }
+        PackageManager packages = context.getPackageManager();
+        PackageInfo info = packages.getPackageArchiveInfo(copy.getPath(), 0);
+        long mine;
+        try {
+            mine = packages.getPackageInfo(context.getPackageName(), 0).getLongVersionCode();
+        } catch (PackageManager.NameNotFoundException e) {
+            return;
+        }
+        copy.delete();
+        // Chữ ký do Android tự kiểm khi cài đè: khác khoá ký thì không cài được
+        if (info == null || !context.getPackageName().equals(info.packageName) || info.getLongVersionCode() <= mine) return;
+        Intent install = new Intent(Intent.ACTION_VIEW)
+                .setDataAndType(apk, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        main.post(() -> {
+            String title = "Có bản LanShare " + info.versionName;
+            if (listener != null) {
+                listener.ask(title + ". Cài ngay?", "Cài", yes -> {
+                    if (yes) context.startActivity(install);
+                });
+                return;
+            }
+            notifications.notify(notificationId++, new Notification.Builder(context, CHANNEL_RECEIVED)
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle(title)
+                    .setContentText("Chạm để cài")
+                    .setContentIntent(PendingIntent.getActivity(context, 2, install,
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                    .setAutoCancel(true)
+                    .build());
+        });
     }
 
     private void listen(ServerSocket socket) {
@@ -406,14 +668,20 @@ final class Node {
             new Thread(() -> {
                 Proto.Job job = track(new Proto.Job(), "Nhận");
                 try {
-                    Proto.Received got = Proto.receive(client, pin, new Downloads(), book, job);
-                    if (got.text != null) deliverText(got);
+                    Downloads downloads = new Downloads();
+                    Proto.Received got = Proto.receive(client, pin, downloads, book, job, new Decide());
+                    if (got.kind == Proto.PAIR) {
+                        say("Đã ghép đôi với " + got.sender);
+                        popup("Đã ghép đôi", got.sender);
+                    } else if (got.kind == Proto.BROWSE) say(got.sender + " đã xem thư viện ảnh");
+                    else if (got.text != null) deliverText(got);
                     else {
                         say("Đã nhận " + got.path);
                         popup("Đã nhận từ " + got.sender, got.path);
                         main.post(() -> {
                             if (listener != null) listener.received();
                         });
+                        if (got.path.equals("LanShare.apk")) offerUpdate(downloads.uri);
                     }
                 } catch (Exception e) {
                     say(job.cancelled ? "Đã huỷ nhận" : "Lỗi: " + e.getMessage());

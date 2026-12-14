@@ -14,17 +14,24 @@ import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-/** Cùng giao thức LS03 với windows/Proto.cs (mô tả ở đó). Chỉ dùng Java thuần để test được trên máy tính. */
+/** Cùng giao thức LS04 với windows/Proto.cs (mô tả ở đó). Chỉ dùng Java thuần để test được trên máy tính. */
 public final class Proto {
     public static final int TCP_PORT = 45454;
     public static final int UDP_PORT = 45455;
     public static final int MAX_TEXT = 1 << 20;
+    public static final int FILE = 0, TEXT = 1, BROWSE = 2, PAIR = 3;
     private static final int TIMEOUT = 30000;
+    private static final int APPROVAL_TIMEOUT = 120000;
     private static final int MAX_FAILS = 5;
     private static final int CHUNK = 65536;
     private static final AtomicInteger fails = new AtomicInteger();
 
     public static void resetFails() { fails.set(0); }
+
+    /** Máy bên kia từ chối: thử lại cũng vô ích. */
+    public static class Rejected extends IOException {
+        public Rejected(String message) { super(message); }
+    }
 
     /** Một lượt gửi/nhận: để huỷ và đếm số byte đã đi. */
     public static class Job {
@@ -53,83 +60,180 @@ public final class Proto {
         }
     }
 
+    /** Nhóm file gửi cùng một lần bấm, để máy nhận chỉ hỏi một lần. */
+    public static class Batch {
+        public final byte[] id = Peers.random(16);
+        public int count = 1;
+        public long total;
+    }
+
     public interface Sink {
-        /** Đường dẫn tương đối đã làm sạch, dùng "/". */
-        OutputStream open(String path) throws IOException;
-        /** Gọi đúng một lần sau open(); ok = false thì xoá file dở dang. */
-        void close(boolean ok) throws IOException;
+        /** Số byte đã nhận được từ lần trước của file có khoá này, 0 nếu chưa có. */
+        long partial(String key);
+        /** Đường dẫn tương đối đã làm sạch, dùng "/". offset > 0 thì ghi tiếp vào file dở dang. */
+        OutputStream open(String path, String key, long offset) throws IOException;
+        /** Gọi đúng một lần sau open(). ok: đã đủ; discard: xoá file dở dang (người dùng huỷ). */
+        void close(boolean ok, boolean discard) throws IOException;
+    }
+
+    /** Thư viện ảnh cho máy đã ghép đôi duyệt. */
+    public interface Library {
+        byte[] list() throws IOException;
+        byte[] thumbnail(String id) throws IOException;
+        Source open(String id) throws IOException;
+    }
+
+    public static final class Source {
+        final String name;
+        final long size;
+        final InputStream data;
+
+        public Source(String name, long size, InputStream data) {
+            this.name = name;
+            this.size = size;
+            this.data = data;
+        }
+    }
+
+    /** Quyết định của app máy nhận. */
+    public interface Gate {
+        boolean approve(Received info);
+        /** null = không cho duyệt. */
+        Library library();
     }
 
     public static final class Received {
-        public String sender, path, text;
+        public int kind, count;
+        public long size, total;
+        public String sender, name, batchId, path, text;
     }
 
-    /** Trả về mã của máy nhận. */
-    public static String send(String host, int port, int pin, int kind, String name, InputStream data, long size,
-                              Peers book, Job job) throws IOException {
-        if (job.cancelled) throw new IOException("Đã huỷ");
-        try (Socket socket = new Socket()) {
-            job.attach(socket);
-            socket.connect(new InetSocketAddress(host, port), 5000);
-            socket.setSoTimeout(TIMEOUT);
-            DataOutputStream out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream(), CHUNK + 128));
-            DataInputStream in = new DataInputStream(socket.getInputStream());
+    /** Một kết nối phía gửi: đã bắt tay, đã biết máy bên kia là ai. */
+    private static final class Link implements Closeable {
+        final Socket socket = new Socket();
+        final Channel channel;
+        final String id, name;
+        private final byte[] mine, theirs;
+        private final String host;
+        private final Peers book;
 
-            KeyPair pair = newKey();
-            byte[] mine = publicKey(pair);
-            out.writeBytes("LS03");
-            out.write(mine);
-            out.flush();
-            byte[] theirs = read(in, 64);
-            Channel channel = new Channel(in, out, agree(pair, theirs), "c2s", "s2c");
+        Link(String host, int port, Peers book, Job job) throws IOException {
+            this.host = host;
+            this.book = book;
+            boolean ok = false;
+            try {
+                job.attach(socket);
+                socket.connect(new InetSocketAddress(host, port), 5000);
+                socket.setSoTimeout(TIMEOUT);
+                DataOutputStream out = new DataOutputStream(
+                        new BufferedOutputStream(socket.getOutputStream(), CHUNK + 128));
+                DataInputStream in = new DataInputStream(socket.getInputStream());
+                KeyPair pair = newKey();
+                mine = publicKey(pair);
+                out.writeBytes("LS04");
+                out.write(mine);
+                out.flush();
+                theirs = read(in, 64);
+                channel = new Channel(in, out, agree(pair, theirs), "c2s", "s2c");
+                DataInputStream intro = channel.message();
+                id = Peers.hex(read(intro, 16));
+                name = readString(intro);
+                ok = true;
+            } finally {
+                if (!ok) socket.close();
+            }
+        }
 
-            DataInputStream intro = channel.message();
-            String id = Peers.hex(read(intro, 16));
-            String peer = readString(intro);
+        /** Gửi phần đầu, trả về số byte máy kia đã có sẵn. */
+        long open(int pin, int kind, String path, long size, byte[] transferKey, Batch batch) throws IOException {
             byte[] key = book.key(id);
-            byte[] myId = Peers.bytes(book.myId);
-
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             DataOutputStream head = new DataOutputStream(bytes);
-            head.write(myId);
+            head.write(Peers.bytes(book.myId));
             writeString(head, book.myName);
             head.writeInt(pin);
             head.write(key == null ? new byte[32] : proof(key, mine, theirs));
             head.writeByte(kind);
-            writeString(head, name);
+            writeString(head, path);
             head.writeLong(size);
+            head.write(transferKey == null ? new byte[16] : transferKey);
+            head.write(batch.id);
+            head.writeInt(batch.count);
+            head.writeLong(batch.total);
             channel.send(bytes.toByteArray());
 
-            byte[] reply = channel.receive();
-            if (reply[0] == 1) throw new IOException(pin == 0 ? "Nhập PIN của " + peer + " (chỉ cần lần đầu)" : "Sai PIN");
-            if (reply[0] == 2) throw new IOException("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN bên đó");
-            if (reply[1] == 1) book.save(id, peer, host, Arrays.copyOfRange(reply, 2, 18));
-            else book.seen(id, peer, host);
+            socket.setSoTimeout(APPROVAL_TIMEOUT); // bên kia có thể đang hỏi người dùng
+            DataInputStream reply = channel.message();
+            socket.setSoTimeout(TIMEOUT);
+            int status = reply.readUnsignedByte(), hasKey = reply.readUnsignedByte();
+            if (status == 1) throw new Rejected(pin == 0 ? "Nhập PIN của " + name + " (chỉ cần lần đầu)" : "Sai PIN");
+            if (status == 2) throw new Rejected("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN bên đó");
+            if (status == 3) throw new Rejected(name + " đã từ chối nhận");
+            if (status == 4) throw new Rejected(name + " chưa cho phép việc này");
+            if (status != 0) throw new IOException("Máy nhận trả lời lạ");
+            if (hasKey == 1) book.save(id, name, host, read(reply, 16));
+            else book.seen(id, name, host);
+            return reply.readLong();
+        }
 
-            byte[] buffer = new byte[CHUNK];
-            for (long left = size; left > 0; ) {
-                int n = data.read(buffer, 0, (int) Math.min(CHUNK, left));
-                if (n < 0) throw new IOException("File bị thay đổi trong lúc gửi");
-                if (n == 0) continue;
-                channel.send(buffer, n);
-                left -= n;
-                job.add(n);
-            }
-            channel.receive();
-            return id;
+        @Override
+        public void close() throws IOException {
+            socket.close();
         }
     }
 
-    /** Nhận một mục. File ghi qua sink, văn bản trả về trong text. */
-    public static Received receive(Socket socket, int pin, Sink sink, Peers book, Job job) throws IOException {
+    /** Trả về mã của máy nhận. */
+    public static String send(String host, int port, int pin, int kind, String name, InputStream data, long size,
+                              byte[] transferKey, Batch batch, Peers book, Job job) throws IOException {
+        if (job.cancelled) throw new IOException("Đã huỷ");
+        try (Link link = new Link(host, port, book, job)) {
+            long offset = link.open(pin, kind, name, size, transferKey, batch);
+            if (kind == PAIR) return link.id;
+            if (offset < 0 || offset > size) throw new IOException("Máy nhận trả lời lạ");
+            if (offset > 0) {
+                skip(data, offset);
+                job.add(offset);
+            }
+            byte[] buffer = new byte[CHUNK];
+            for (long left = size - offset; left > 0; ) {
+                int n = data.read(buffer, 0, (int) Math.min(CHUNK, left));
+                if (n < 0) throw new Rejected("File bị thay đổi trong lúc gửi");
+                if (n == 0) continue;
+                link.channel.send(buffer, n);
+                left -= n;
+                job.add(n);
+            }
+            link.channel.receive();
+            return link.id;
+        }
+    }
+
+    private static void skip(InputStream data, long count) throws IOException {
+        while (count > 0) {
+            long n = data.skip(count);
+            if (n <= 0) {
+                if (data.read() < 0) throw new Rejected("File bị thay đổi trong lúc gửi");
+                n = 1;
+            }
+            count -= n;
+        }
+    }
+
+    /** Khoá nhận diện file: cùng tên, kích thước, ngày sửa thì coi là cùng một file. */
+    public static byte[] transferKey(String name, long size, long modified) throws IOException {
+        return Arrays.copyOf(sha((name + "|" + size + "|" + modified).getBytes(StandardCharsets.UTF_8)), 16);
+    }
+
+    /** Phục vụ một kết nối đến. File ghi qua sink, văn bản trả về trong text. */
+    public static Received receive(Socket socket, int pin, Sink sink, Peers book, Job job, Gate gate) throws IOException {
         try (Socket s = socket) {
             job.attach(s);
             s.setSoTimeout(TIMEOUT);
             DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream(), CHUNK + 128));
-            DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream()));
+            DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), CHUNK + 128));
             String from = s.getInetAddress().getHostAddress();
-            if (!"LS03".equals(new String(read(in, 4), StandardCharsets.US_ASCII)))
-                throw new IOException("Kết nối lạ hoặc máy gửi dùng bản cũ");
+            if (!"LS04".equals(new String(read(in, 4), StandardCharsets.US_ASCII)))
+                throw new IOException("Kết nối lạ hoặc máy gửi khác phiên bản");
             byte[] theirs = read(in, 64);
 
             KeyPair pair = newKey();
@@ -151,32 +255,50 @@ public final class Proto {
             result.sender = readString(head);
             int got = head.readInt();
             byte[] given = read(head, 32);
-            int kind = head.readUnsignedByte();
-            String name = readString(head);
-            long size = head.readLong();
+            result.kind = head.readUnsignedByte();
+            result.name = readString(head);
+            result.size = head.readLong();
+            byte[] transferKey = read(head, 16);
+            result.batchId = id + Peers.hex(read(head, 16));
+            result.count = head.readInt();
+            result.total = head.readLong();
 
             byte[] key = book.key(id);
             boolean trusted = key != null && MessageDigest.isEqual(proof(key, theirs, mine), given);
             if (!trusted) {
                 if (got == 0) {
-                    channel.send(new byte[]{1, 0});
+                    deny(channel, 1);
                     throw new IOException(result.sender + " chưa được lưu, cần nhập PIN bên máy gửi");
                 }
                 if (fails.get() >= MAX_FAILS) {
-                    channel.send(new byte[]{2, 0});
+                    deny(channel, 2);
                     throw new IOException("Đã khoá do sai PIN nhiều lần, hãy đổi PIN");
                 }
                 if (got != pin) {
                     fails.incrementAndGet();
                     try { Thread.sleep(1000); } catch (InterruptedException e) { throw new IOException(e); }
-                    channel.send(new byte[]{1, 0});
+                    deny(channel, 1);
                     throw new IOException("Có máy gửi sai PIN");
                 }
             }
-            if (size < 0 || kind > 1 || (kind == 1 && size > MAX_TEXT)) throw new IOException("Dữ liệu không hợp lệ");
-            job.total = size;
+            if (result.size < 0 || result.kind > PAIR || (result.kind == TEXT && result.size > MAX_TEXT))
+                throw new IOException("Dữ liệu không hợp lệ");
 
-            ByteArrayOutputStream reply = new ByteArrayOutputStream();
+            Library library = null;
+            if (result.kind == BROWSE) {
+                // Chỉ máy đã ghép đôi từ trước, biết PIN thôi là chưa đủ
+                library = trusted ? gate.library() : null;
+                if (library == null) {
+                    deny(channel, 4);
+                    throw new IOException(result.sender + " muốn duyệt ảnh nhưng chưa được cho phép");
+                }
+            } else if (result.kind != PAIR && !gate.approve(result)) {
+                deny(channel, 3);
+                throw new IOException("Đã từ chối file từ " + result.sender);
+            }
+
+            ByteArrayOutputStream replyBytes = new ByteArrayOutputStream();
+            DataOutputStream reply = new DataOutputStream(replyBytes);
             reply.write(0);
             if (trusted) {
                 book.seen(id, result.sender, from);
@@ -188,28 +310,97 @@ public final class Proto {
                 reply.write(fresh);
             }
 
-            if (kind == 1) {
-                channel.send(reply.toByteArray());
+            job.total = result.size;
+            if (result.kind == PAIR || result.kind == BROWSE || result.kind == TEXT) {
+                reply.writeLong(0);
+                channel.send(replyBytes.toByteArray());
+                if (result.kind == PAIR) return result;
+                if (result.kind == BROWSE) {
+                    serve(channel, library, job);
+                    return result;
+                }
                 ByteArrayOutputStream text = new ByteArrayOutputStream();
-                pull(channel, text, size, job);
+                pull(channel, text, result.size, job);
                 result.text = new String(text.toByteArray(), StandardCharsets.UTF_8);
             } else {
-                result.path = safePath(name);
-                OutputStream file = sink.open(result.path);
+                result.path = safePath(result.name);
+                String identity = Peers.hex(sha(senderId, transferKey)).substring(0, 24);
+                long offset = sink.partial(identity);
+                if (offset < 0 || offset > result.size) offset = 0;
+                OutputStream file = sink.open(result.path, identity, offset);
                 boolean ok = false;
                 try {
                     try (OutputStream f = file) {
-                        channel.send(reply.toByteArray());
-                        pull(channel, f, size, job);
+                        reply.writeLong(offset);
+                        channel.send(replyBytes.toByteArray());
+                        job.add(offset);
+                        pull(channel, f, result.size - offset, job);
                     }
                     ok = true;
                 } finally {
-                    sink.close(ok);
+                    sink.close(ok, job.cancelled);
                 }
             }
             channel.send(new byte[]{0});
             return result;
         }
+    }
+
+    private static void deny(Channel channel, int status) throws IOException {
+        channel.send(new byte[]{(byte) status, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+    }
+
+    /** Trả lời các yêu cầu duyệt ảnh cho tới khi bên kia đóng kết nối. */
+    private static void serve(Channel channel, Library library, Job job) throws IOException {
+        while (true) {
+            byte[] request;
+            try {
+                request = channel.receive();
+            } catch (IOException closed) {
+                return;
+            }
+            if (request.length == 0) return;
+            char op = (char) request[0];
+            String argument = new String(request, 1, request.length - 1, StandardCharsets.UTF_8);
+            String name = "";
+            long size;
+            InputStream data;
+            try {
+                if (op == 'G') {
+                    Source source = library.open(argument);
+                    name = source.name;
+                    size = source.size;
+                    data = source.data;
+                } else {
+                    byte[] content = op == 'L' ? library.list() : library.thumbnail(argument);
+                    size = content.length;
+                    data = new ByteArrayInputStream(content);
+                }
+            } catch (IOException | RuntimeException e) {
+                answer(channel, 0, 0, "Không đọc được: " + e.getMessage());
+                continue;
+            }
+            try (InputStream in = data) {
+                answer(channel, 1, size, name);
+                byte[] buffer = new byte[CHUNK];
+                for (long left = size; left > 0; ) {
+                    int n = in.read(buffer, 0, (int) Math.min(CHUNK, left));
+                    if (n < 0) throw new IOException("File bị thay đổi");
+                    if (n == 0) continue;
+                    channel.send(buffer, n);
+                    left -= n;
+                }
+            }
+        }
+    }
+
+    private static void answer(Channel channel, int ok, long size, String name) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream head = new DataOutputStream(bytes);
+        head.write(ok);
+        head.writeLong(size);
+        writeString(head, name);
+        channel.send(bytes.toByteArray());
     }
 
     private static void pull(Channel channel, OutputStream to, long size, Job job) throws IOException {

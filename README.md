@@ -36,11 +36,20 @@ Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau *
 - **Ảnh chưa gửi:** chọn mọi ảnh/video chưa từng gửi tới thiết bị đang chọn.
 - Tiến độ có tốc độ, thời gian còn lại và nút **Huỷ**.
 
+## Từ bản 6.0
+
+- **Gửi tiếp:** đứt mạng thì tự thử lại và gửi tiếp từ chỗ dở (file dở dang giữ tối đa 7 ngày).
+- **Ghép đôi bằng QR:** bấm **Mã QR** trên laptop, quét bằng camera điện thoại, mở liên kết rồi bấm nút ghép đôi. PIN không đi qua mạng khi quét.
+- **Duyệt điện thoại:** bật **Cài đặt > Cho laptop duyệt ảnh** trên điện thoại, rồi bấm **Duyệt điện thoại** trên laptop (1000 mục mới nhất).
+- **Hỏi trước khi nhận:** bật trong cài đặt của máy nhận.
+- **Ctrl+Alt+V** (Windows): gửi ngay clipboard tới máy đang chọn.
+- **Cập nhật/gỡ:** trong **Cài đặt...** có *Gửi bản cập nhật sang điện thoại* và *Gỡ cài đặt*.
+
 ## Bảo mật
 
 Dữ liệu được mã hoá (ECDH P-256, AES-256, HMAC-SHA256). Mã hoá chống **nghe lén**; lần ghép đôi đầu tiên không chống được kẻ chủ động giả làm máy nhận, nên hãy ghép đôi ở mạng tin cậy. Máy đã lưu gửi được mà không cần duyệt — hãy **Quên** máy không còn dùng.
 
-Cả hai máy phải dùng bản 5.0 trở lên. Android 10 trở lên.
+Cả hai máy phải dùng cùng bản 6.0 trở lên. Android 10 trở lên.
 
 ## Build
 

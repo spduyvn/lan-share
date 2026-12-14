@@ -12,8 +12,17 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyVersion("6.0.0.0")]
+[assembly: System.Reflection.AssemblyTitle("LanShare")]
+
 class LanShare : Form
 {
+    public const string Version = "6.0";
+    const int HotkeyId = 1, WmHotkey = 0x0312;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool RegisterHotKey(IntPtr window, int id, int modifiers, int key);
+
     static readonly string Data = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LanShare");
     static readonly string Config = Path.Combine(Data, "config.txt");
@@ -29,7 +38,7 @@ class LanShare : Form
     {
         public string Path, Name;
         public byte[] Text;
-        public long Size;
+        public long Size, Modified;
     }
 
     readonly TextBox host = new TextBox(), peerPin = new TextBox();
@@ -49,6 +58,10 @@ class LanShare : Form
     readonly string[] startFiles;
     Peers book;
     PasteBox pasteBox;
+    PairBox pairBox;
+    BrowseForm browse;
+    readonly Dictionary<string, bool> approved = new Dictionary<string, bool>();
+    readonly object asking = new object();
     FileSystemWatcher watcher;
     volatile int pin;
     string inbox = DefaultInbox;
@@ -61,6 +74,15 @@ class LanShare : Form
     static void Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "--firewall") Environment.Exit(Setup.ApplyFirewall());
+        if (args.Length == 1 && args[0] == "--unfirewall") Environment.Exit(Setup.RemoveFirewall());
+        if (args.Length == 1 && args[0] == "--uninstall")
+        {
+            // Gỡ từ danh sách ứng dụng của Windows: thoát bản đang chạy trước
+            if (!Instance.Acquire()) { Instance.Ask("quit"); if (!Instance.Wait()) return; }
+            Application.EnableVisualStyles();
+            Setup.Uninstall();
+            return;
+        }
         if (args.Length == 2 && args[0] == "--wait")
             try { Process.GetProcessById(int.Parse(args[1])).WaitForExit(10000); }
             catch (ArgumentException) { } // bản cũ đã thoát
@@ -127,6 +149,8 @@ class LanShare : Form
         Put(top, change, 0, 56, 160, 30);
         Put(top, open, 168, 56, 110, 30);
         Put(top, view, 286, 56, 160, 30);
+        var browsePhone = Flat("Duyệt điện thoại", false);
+        Put(top, browsePhone, 454, 56, 140, 30);
 
         files.Dock = DockStyle.Fill;
         files.BorderStyle = BorderStyle.None;
@@ -146,7 +170,8 @@ class LanShare : Form
         var left = new Panel { Dock = DockStyle.Left, Size = new Size(312, 660), Tag = "card" };
         var logo = new PictureBox { Image = Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom };
         Put(left, logo, 16, 14, 36, 36);
-        Put(left, new Label { Text = "LanShare", Font = new Font("Segoe UI", 16, FontStyle.Bold) }, 60, 16, 200, 34);
+        Put(left, new Label { Text = "LanShare", Font = new Font("Segoe UI", 16, FontStyle.Bold) }, 60, 16, 130, 34);
+        Put(left, Hint("v" + Version), 192, 27, 60, 20);
 
         Put(left, Caption("MÁY NÀY"), 16, 66, 200, 20);
         var addresses = string.Join(" / ", LocalAddresses().Select(a => a.Address.ToString()).ToArray());
@@ -155,6 +180,8 @@ class LanShare : Form
         pinLabel.Font = new Font("Segoe UI", 24, FontStyle.Bold);
         pinLabel.Tag = "accent";
         Put(left, pinLabel, 12, 130, 190, 46);
+        var pair = Flat("Mã QR", false);
+        Put(left, pair, 208, 104, 88, 30);
         var newPin = Flat("Đổi PIN", false);
         Put(left, newPin, 208, 138, 88, 30);
         Put(left, Hint("Tự đổi PIN"), 16, 185, 100, 22);
@@ -317,6 +344,8 @@ class LanShare : Form
             if (files.View == View.Details) files.Columns[2].Width = -2; // lấp hết chiều ngang
         };
         setup.Click += delegate { RunSetup(); };
+        pair.Click += delegate { ShowPairing(); };
+        browsePhone.Click += delegate { ShowBrowse(); };
         firewall.Click += delegate
         {
             if (Setup.AllowFirewall(Application.ExecutablePath)) Say("Đã mở tường lửa cho LanShare");
@@ -370,6 +399,10 @@ class LanShare : Form
         Run(AnswerDiscovery);
         Run(CheckFirewall);
         Instance.Serve(Command);
+        // Ctrl+Alt+V: gửi clipboard tới máy đang chọn
+        if (!RegisterHotKey(Handle, HotkeyId, 0x0001 | 0x0002 | 0x4000, (int)Keys.V))
+            Say("Ctrl+Alt+V đang bị phần mềm khác dùng");
+        Run(DropOldParts);
         if (startFiles.Length > 0) SendPaths(startFiles);
     }
 
@@ -632,6 +665,12 @@ class LanShare : Form
     {
         SaveConfig();
         var installed = Setup.Show(this);
+        if (Setup.Action == "update") { SendUpdate(); return; }
+        if (Setup.Action == "uninstall")
+        {
+            if (Setup.Uninstall()) Quit();
+            return;
+        }
         if (installed != null)
         {
             Process.Start(installed, "--wait " + Process.GetCurrentProcess().Id);
@@ -680,7 +719,8 @@ class LanShare : Form
             foreach (var path in paths)
             {
                 if (File.Exists(path))
-                    items.Add(new Outgoing { Path = path, Name = Path.GetFileName(path), Size = new FileInfo(path).Length });
+                    items.Add(new Outgoing { Path = path, Name = Path.GetFileName(path), Size = new FileInfo(path).Length,
+                        Modified = File.GetLastWriteTimeUtc(path).Ticks });
                 else if (Directory.Exists(path))
                 {
                     var parent = Path.GetDirectoryName(path.TrimEnd('\\')) ?? path;
@@ -689,13 +729,90 @@ class LanShare : Form
                         {
                             Path = file,
                             Name = file.Substring(parent.TrimEnd('\\').Length + 1).Replace('\\', '/'),
-                            Size = new FileInfo(file).Length
+                            Size = new FileInfo(file).Length,
+                            Modified = File.GetLastWriteTimeUtc(file).Ticks
                         });
                 }
             }
         }
         catch (Exception e) { Say("Không đọc được: " + e.Message); return null; }
         return items;
+    }
+
+    // Phím tắt và menu ở khay: gửi ngay những gì đang có trong clipboard
+    void SendClipboard()
+    {
+        try
+        {
+            if (Clipboard.ContainsFileDropList()) SendPaths(Clipboard.GetFileDropList().Cast<string>().ToArray());
+            else if (Clipboard.ContainsText())
+            {
+                var bytes = Encoding.UTF8.GetBytes(Clipboard.GetText());
+                if (bytes.Length > Proto.MaxText) Balloon("Không gửi được", "Văn bản quá dài (tối đa 1 MB)");
+                else Send(new List<Outgoing> { new Outgoing { Name = "", Text = bytes, Size = bytes.Length } }, null);
+            }
+            else if (Clipboard.ContainsImage())
+            {
+                var folder = Path.Combine(Path.GetTempPath(), "LanShare");
+                Directory.CreateDirectory(folder);
+                var file = Path.Combine(folder, "anh-dan-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".png");
+                using (var image = Clipboard.GetImage()) image.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+                SendPaths(new[] { file });
+            }
+            else Balloon("Không có gì để gửi", "Clipboard đang trống");
+        }
+        catch (Exception e) { Say("Không đọc được clipboard: " + e.Message); }
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == WmHotkey && message.WParam.ToInt32() == HotkeyId) SendClipboard();
+        base.WndProc(ref message);
+    }
+
+    // Bản cập nhật cho điện thoại nằm sẵn trong exe
+    void SendUpdate()
+    {
+        var file = Path.Combine(Path.GetTempPath(), "LanShare", "LanShare.apk");
+        Directory.CreateDirectory(Path.GetDirectoryName(file));
+        using (var resource = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("LanShare.apk"))
+        {
+            if (resource == null) { Say("Bản này không kèm APK"); return; }
+            using (var output = File.Create(file)) resource.CopyTo(output);
+        }
+        SendPaths(new[] { file });
+    }
+
+    void ShowPairing()
+    {
+        var address = LocalAddresses().Select(a => a.Address.ToString()).FirstOrDefault();
+        if (address == null) { Say("Máy chưa vào mạng"); return; }
+        using (pairBox = new PairBox(Icon, address, () => pin)) pairBox.ShowDialog(this);
+        pairBox = null;
+    }
+
+    void ShowBrowse()
+    {
+        var target = host.Text.Trim();
+        var peer = saved.SelectedItem as Peer;
+        if (target.Length == 0 || peer == null)
+        {
+            Say("Chọn điện thoại đã lưu trong danh sách trước");
+            return;
+        }
+        if (browse != null && !browse.IsDisposed) browse.Close();
+        browse = new BrowseForm(Icon, target, book, inbox);
+        browse.Show(this);
+    }
+
+    void DropOldParts()
+    {
+        try
+        {
+            foreach (var file in Directory.GetFiles(inbox, "~*.part", SearchOption.AllDirectories))
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(7)) File.Delete(file);
+        }
+        catch (Exception) { } // không dọn được thì thôi
     }
 
     void OpenPasteBox()
@@ -756,16 +873,16 @@ class LanShare : Form
                 int done = 0;
                 try
                 {
+                    var batch = new Batch { Count = items.Count, Total = job.Total };
                     foreach (var item in items)
                     {
-                        using (Stream data = item.Text != null ? (Stream)new MemoryStream(item.Text) : File.OpenRead(item.Path))
-                            Proto.Send(target, Proto.TcpPort, code, (byte)(item.Text != null ? 1 : 0), item.Name, data,
-                                data.Length, book, job);
+                        SendOne(target, code, item, batch, job);
                         done++;
                         Ui(() => peerPin.Text = ""); // đã ghép đôi, không cần PIN nữa
                     }
                     Say(done > 1 ? "Đã gửi " + done + " mục" : items[0].Text != null ? "Đã gửi văn bản" : "Đã gửi " + items[0].Name);
                     if (sent != null) Ui(sent);
+                    Balloon("Đã gửi", done > 1 ? done + " mục" : items[0].Text != null ? "Văn bản" : items[0].Name);
                 }
                 catch (Exception e)
                 {
@@ -775,6 +892,45 @@ class LanShare : Form
                 finally { Untrack(job); }
             }
         });
+    }
+
+    // Đứt mạng giữa chừng thì tự thử lại, máy nhận cho biết đã có bao nhiêu để gửi tiếp
+    void SendOne(string target, int code, Outgoing item, Batch batch, Job job)
+    {
+        long before = job.Done;
+        var key = item.Text != null ? null : Proto.TransferKey(item.Name, item.Size, item.Modified);
+        for (int attempt = 1; ; attempt++)
+        {
+            job.Done = before;
+            try
+            {
+                using (Stream data = item.Text != null ? (Stream)new MemoryStream(item.Text) : File.OpenRead(item.Path))
+                    Proto.Send(target, Proto.TcpPort, code, item.Text != null ? Proto.Text : Proto.File, item.Name, data,
+                        data.Length, key, batch, book, job);
+                return;
+            }
+            catch (Rejected) { throw; }
+            catch (Exception) { if (job.Cancelled || attempt == 4) throw; }
+            Say("Mất kết nối, thử lại lần " + attempt + "...");
+            for (int i = 0; i < attempt * 20 && !job.Cancelled; i++) Thread.Sleep(100);
+            if (job.Cancelled) throw new IOException("Đã huỷ");
+        }
+    }
+
+    // Hỏi người dùng một lần cho cả đợt gửi
+    bool Approve(Received info)
+    {
+        if (!Setup.AskFirst) return true;
+        lock (asking)
+        {
+            bool answer;
+            if (approved.TryGetValue(info.BatchId, out answer)) return answer;
+            var what = info.Kind == Proto.Text ? "một đoạn văn bản"
+                : info.Count > 1 ? info.Count + " file (" + Readable(info.Total) + ")" : info.Name + " (" + Readable(info.Size) + ")";
+            answer = (bool)Invoke((Func<bool>)(() => ApproveBox.Ask(Icon, info.Sender + " muốn gửi " + what + ".")));
+            approved[info.BatchId] = answer;
+            return answer;
+        }
     }
 
     // Hiện tiến độ, tốc độ, thời gian còn lại; cho phép huỷ
@@ -820,7 +976,7 @@ class LanShare : Form
                     Interlocked.Increment(ref receiving);
                     var job = new Job();
                     Track(job, "Nhận");
-                    try { Deliver(Proto.Receive(client, pin, inbox, book, job)); }
+                    try { Deliver(Proto.Receive(client, pin, inbox, book, job, Approve)); }
                     catch (Exception e) { Say(job.Cancelled ? "Đã huỷ nhận" : "Lỗi: " + e.Message); }
                     finally
                     {
@@ -836,6 +992,20 @@ class LanShare : Form
 
     void Deliver(Received got)
     {
+        if (got.Kind == Proto.Pair)
+        {
+            Say("Đã ghép đôi với " + got.Sender);
+            Balloon("Đã ghép đôi", got.Sender);
+            Ui(() =>
+            {
+                if (pairBox != null) pairBox.Close();
+                var peer = book.All().LastOrDefault(x => x.Name == got.Sender);
+                if (peer != null) host.Text = peer.Ip;
+                ShowPeers();
+                SaveConfig();
+            });
+            return;
+        }
         if (got.Text == null)
         {
             var name = Path.GetFileName(got.Path);

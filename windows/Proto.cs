@@ -7,16 +7,26 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-// Giao thức LS03, mỗi kết nối một mục (file hoặc đoạn văn bản). "chuỗi" = uint16 độ dài + UTF-8.
-//   -> "LS03" | khoá công khai ECDH P-256 (X|Y, 64 byte)
+// Giao thức LS04, mỗi kết nối một việc. "chuỗi" = uint16 độ dài + UTF-8.
+//   -> "LS04" | khoá công khai ECDH P-256 (X|Y, 64 byte)
 //   <- khoá công khai ECDH (64 byte)
 // Từ đây mọi thứ đi trong khung mã hoá AES-256-CBC + HMAC-SHA256:
 //   <- mã máy nhận (16) | chuỗi tên
 //   -> mã máy gửi (16) | chuỗi tên | int32 PIN (0 = không có) | HMAC(khoá ghép đôi, băm hai khoá công khai) (32)
-//      | byte loại (0 file, 1 văn bản) | chuỗi đường dẫn tương đối | int64 kích thước
-//   <- byte trạng thái (0 gửi đi, 1 cần/sai PIN, 2 bị khoá) | byte có khoá mới | [khoá 16]
-//   -> dữ liệu, chia nhiều khung
+//      | byte loại (0 file, 1 văn bản, 2 duyệt ảnh, 3 ghép đôi) | chuỗi đường dẫn tương đối | int64 kích thước
+//      | khoá nhận diện file để gửi tiếp (16) | mã đợt gửi (16) | int32 số mục của đợt | int64 tổng byte của đợt
+//   <- byte trạng thái (0 đồng ý, 1 cần/sai PIN, 2 bị khoá, 3 từ chối, 4 không cho phép)
+//      | byte có khoá mới | [khoá 16] | int64 số byte đã có sẵn
+//   -> dữ liệu từ vị trí đó, chia nhiều khung
 //   <- byte 0 = đã lưu
+// Duyệt ảnh (chỉ máy đã ghép đôi): sau trả lời, lặp:  -> byte lệnh 'L' danh sách, 'T' ảnh nhỏ, 'G' file gốc | tham số
+//   <- byte 1 thành công | int64 kích thước | chuỗi tên (hoặc lỗi), rồi các khung dữ liệu
+
+// Máy bên kia từ chối: thử lại cũng vô ích
+public class Rejected : IOException
+{
+    public Rejected(string message) : base(message) { }
+}
 
 // Một lượt gửi/nhận: để huỷ và đếm số byte đã đi
 public class Job
@@ -46,9 +56,19 @@ public class Job
     }
 }
 
+// Nhóm file gửi cùng một lần bấm, để máy nhận chỉ hỏi một lần
+public class Batch
+{
+    public byte[] Id = Peers.Random(16);
+    public int Count = 1;
+    public long Total;
+}
+
 public class Received
 {
-    public string Sender, Path, Text;
+    public int Kind, Count;
+    public long Size, Total;
+    public string Sender, Name, BatchId, Path, Text;
 }
 
 public static class Proto
@@ -56,76 +76,154 @@ public static class Proto
     public const int TcpPort = 45454;
     public const int UdpPort = 45455;
     public const int MaxText = 1 << 20;
+    public const int File = 0, Text = 1, Browse = 2, Pair = 3;
     const int Timeout = 30000;
+    const int ApprovalTimeout = 120000;
     const int MaxFails = 5;
     const int Chunk = 65536;
     static int fails;
 
     public static void ResetFails() { fails = 0; }
 
-    // Trả về mã của máy nhận
-    public static string Send(string host, int port, int pin, byte kind, string name, Stream data, long size,
-        Peers book, Job job)
+    // Một kết nối phía gửi: đã bắt tay, đã biết máy bên kia là ai
+    class Link : IDisposable
+    {
+        public readonly TcpClient Client = new TcpClient();
+        public Channel Channel;
+        public string Id, Name;
+        byte[] mine, theirs;
+        readonly string host;
+        readonly Peers book;
+
+        public Link(string host, int port, Peers book, Job job)
+        {
+            this.host = host;
+            this.book = book;
+            try
+            {
+                job.Attach(Client);
+                var connect = Client.BeginConnect(host, port, null, null);
+                if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new IOException("Không kết nối được tới " + host);
+                Client.EndConnect(connect);
+                Client.SendTimeout = Client.ReceiveTimeout = Timeout;
+                var net = Client.GetStream();
+                using (var ecdh = NewKey())
+                {
+                    mine = PublicKey(ecdh);
+                    var hello = new MemoryStream();
+                    hello.Write(Encoding.ASCII.GetBytes("LS04"), 0, 4);
+                    hello.Write(mine, 0, 64);
+                    net.Write(hello.ToArray(), 0, (int)hello.Length);
+                    theirs = ReadFully(net, 64);
+                    Channel = new Channel(net, Agree(ecdh, theirs), "c2s", "s2c");
+                }
+                var intro = new MemoryStream(Channel.Receive());
+                Id = Peers.Hex(ReadFully(intro, 16));
+                Name = ReadString(intro);
+            }
+            catch (Exception)
+            {
+                Client.Close();
+                throw;
+            }
+        }
+
+        // Gửi phần đầu, trả về số byte máy kia đã có sẵn
+        public long Open(int pin, int kind, string path, long size, byte[] transferKey, Batch batch)
+        {
+            var key = book.Key(Id);
+            var head = new MemoryStream();
+            head.Write(Peers.Bytes(book.MyId), 0, 16);
+            WriteString(head, book.MyName);
+            WriteBE(head, pin, 4);
+            head.Write(key == null ? new byte[32] : Proof(key, mine, theirs), 0, 32);
+            head.WriteByte((byte)kind);
+            WriteString(head, path);
+            WriteBE(head, size, 8);
+            head.Write(transferKey ?? new byte[16], 0, 16);
+            head.Write(batch.Id, 0, 16);
+            WriteBE(head, batch.Count, 4);
+            WriteBE(head, batch.Total, 8);
+            Channel.Send(head.ToArray());
+
+            Client.ReceiveTimeout = ApprovalTimeout; // bên kia có thể đang hỏi người dùng
+            var reply = new MemoryStream(Channel.Receive());
+            Client.ReceiveTimeout = Timeout;
+            int status = reply.ReadByte(), hasKey = reply.ReadByte();
+            if (status == 1) throw new Rejected(pin == 0 ? "Nhập PIN của " + Name + " (chỉ cần lần đầu)" : "Sai PIN");
+            if (status == 2) throw new Rejected("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN bên đó");
+            if (status == 3) throw new Rejected(Name + " đã từ chối nhận");
+            if (status == 4) throw new Rejected(Name + " chưa cho phép việc này");
+            if (status != 0) throw new IOException("Máy nhận trả lời lạ");
+            if (hasKey == 1) book.Save(Id, Name, host, ReadFully(reply, 16));
+            else book.Seen(Id, Name, host);
+            return ReadBE(reply, 8);
+        }
+
+        public void Dispose() { Client.Close(); }
+    }
+
+    // Trả về mã của máy nhận. data phải tua được (Seek) để gửi tiếp.
+    public static string Send(string host, int port, int pin, int kind, string name, Stream data, long size,
+        byte[] transferKey, Batch batch, Peers book, Job job)
     {
         if (job.Cancelled) throw new IOException("Đã huỷ");
-        using (var client = new TcpClient())
+        using (var link = new Link(host, port, book, job))
         {
-            job.Attach(client);
-            var connect = client.BeginConnect(host, port, null, null);
-            if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new IOException("Không kết nối được tới " + host);
-            client.EndConnect(connect);
-            client.SendTimeout = client.ReceiveTimeout = Timeout;
-            var net = client.GetStream();
-
-            using (var ecdh = NewKey())
+            long offset = link.Open(pin, kind, name, size, transferKey, batch);
+            if (kind == Pair) return link.Id;
+            if (offset < 0 || offset > size) throw new IOException("Máy nhận trả lời lạ");
+            if (offset > 0)
             {
-                var mine = PublicKey(ecdh);
-                var hello = new MemoryStream();
-                hello.Write(Encoding.ASCII.GetBytes("LS03"), 0, 4);
-                hello.Write(mine, 0, 64);
-                net.Write(hello.ToArray(), 0, (int)hello.Length);
-                var theirs = ReadFully(net, 64);
-                var channel = new Channel(net, Agree(ecdh, theirs), "c2s", "s2c");
-
-                var intro = new MemoryStream(channel.Receive());
-                var id = Peers.Hex(ReadFully(intro, 16));
-                var peer = ReadString(intro);
-                var key = book.Key(id);
-                var myId = Peers.Bytes(book.MyId);
-
-                var head = new MemoryStream();
-                head.Write(myId, 0, 16);
-                WriteString(head, book.MyName);
-                WriteBE(head, pin, 4);
-                head.Write(key == null ? new byte[32] : Proof(key, mine, theirs), 0, 32);
-                head.WriteByte(kind);
-                WriteString(head, name);
-                WriteBE(head, size, 8);
-                channel.Send(head.ToArray());
-
-                var reply = channel.Receive();
-                if (reply[0] == 1) throw new IOException(pin == 0 ? "Nhập PIN của " + peer + " (chỉ cần lần đầu)" : "Sai PIN");
-                if (reply[0] == 2) throw new IOException("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN bên đó");
-                if (reply[1] == 1) book.Save(id, peer, host, reply.Skip(2).Take(16).ToArray());
-                else book.Seen(id, peer, host);
-
-                var buffer = new byte[Chunk];
-                for (long left = size; left > 0; )
-                {
-                    int n = data.Read(buffer, 0, (int)Math.Min(Chunk, left));
-                    if (n <= 0) throw new IOException("File bị thay đổi trong lúc gửi");
-                    channel.Send(buffer, n);
-                    left -= n;
-                    job.Add(n);
-                }
-                channel.Receive();
-                return id;
+                data.Position = offset;
+                job.Add(offset);
             }
+            var buffer = new byte[Chunk];
+            for (long left = size - offset; left > 0; )
+            {
+                int n = data.Read(buffer, 0, (int)Math.Min(Chunk, left));
+                if (n <= 0) throw new Rejected("File bị thay đổi trong lúc gửi");
+                link.Channel.Send(buffer, n);
+                left -= n;
+                job.Add(n);
+            }
+            link.Channel.Receive();
+            return link.Id;
         }
     }
 
-    // Nhận một mục. File được lưu vào dir (giữ cấu trúc thư mục), văn bản trả về trong Text.
-    public static Received Receive(TcpClient client, int pin, string dir, Peers book, Job job)
+    // Phiên duyệt ảnh trên máy đã ghép đôi
+    public class BrowseSession : IDisposable
+    {
+        readonly Link link;
+
+        public BrowseSession(string host, int port, Peers book, Job job)
+        {
+            link = new Link(host, port, book, job);
+            try { link.Open(0, Browse, "", 0, null, new Batch()); }
+            catch (Exception) { link.Dispose(); throw; }
+        }
+
+        // Ghi kết quả vào to, trả về tên
+        public string Request(char op, string argument, Stream to, Job job)
+        {
+            link.Channel.Send(new[] { (byte)op }.Concat(Encoding.UTF8.GetBytes(argument)).ToArray());
+            var head = new MemoryStream(link.Channel.Receive());
+            int ok = head.ReadByte();
+            long size = ReadBE(head, 8);
+            var name = ReadString(head);
+            if (ok != 1) throw new Rejected(name);
+            if (job != null) job.Total = job.Done + size;
+            Pull(link.Channel, to, size, job);
+            return name;
+        }
+
+        public void Dispose() { link.Dispose(); }
+    }
+
+    // Phục vụ một kết nối đến. File được lưu vào dir (giữ cấu trúc thư mục), văn bản trả về trong Text.
+    // approve = null nghĩa là nhận luôn.
+    public static Received Receive(TcpClient client, int pin, string dir, Peers book, Job job, Func<Received, bool> approve)
     {
         using (client)
         {
@@ -133,7 +231,7 @@ public static class Proto
             client.SendTimeout = client.ReceiveTimeout = Timeout;
             var net = client.GetStream();
             var from = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
-            if (Encoding.ASCII.GetString(ReadFully(net, 4)) != "LS03") throw new IOException("Kết nối lạ hoặc máy gửi dùng bản cũ");
+            if (Encoding.ASCII.GetString(ReadFully(net, 4)) != "LS04") throw new IOException("Kết nối lạ hoặc máy gửi khác phiên bản");
             var theirs = ReadFully(net, 64);
 
             using (var ecdh = NewKey())
@@ -153,26 +251,36 @@ public static class Proto
                 var result = new Received { Sender = ReadString(head) };
                 int got = (int)ReadBE(head, 4);
                 var proof = ReadFully(head, 32);
-                int kind = head.ReadByte();
-                var name = ReadString(head);
-                long size = ReadBE(head, 8);
+                result.Kind = head.ReadByte();
+                result.Name = ReadString(head);
+                result.Size = ReadBE(head, 8);
+                var transferKey = ReadFully(head, 16);
+                result.BatchId = id + Peers.Hex(ReadFully(head, 16));
+                result.Count = (int)ReadBE(head, 4);
+                result.Total = ReadBE(head, 8);
 
                 var key = book.Key(id);
                 bool trusted = key != null && Proof(key, theirs, mine).SequenceEqual(proof);
                 if (!trusted)
                 {
-                    if (got == 0) { channel.Send(new byte[] { 1, 0 }); throw new IOException(result.Sender + " chưa được lưu, cần nhập PIN bên máy gửi"); }
-                    if (fails >= MaxFails) { channel.Send(new byte[] { 2, 0 }); throw new IOException("Đã khoá do sai PIN nhiều lần, hãy đổi PIN"); }
+                    if (got == 0) { Deny(channel, 1); throw new IOException(result.Sender + " chưa được lưu, cần nhập PIN bên máy gửi"); }
+                    if (fails >= MaxFails) { Deny(channel, 2); throw new IOException("Đã khoá do sai PIN nhiều lần, hãy đổi PIN"); }
                     if (got != pin)
                     {
                         System.Threading.Interlocked.Increment(ref fails);
                         System.Threading.Thread.Sleep(1000);
-                        channel.Send(new byte[] { 1, 0 });
+                        Deny(channel, 1);
                         throw new IOException("Có máy gửi sai PIN");
                     }
                 }
-                if (size < 0 || kind > 1 || (kind == 1 && size > MaxText)) throw new IOException("Dữ liệu không hợp lệ");
-                job.Total = size;
+                if (result.Kind == Browse) { Deny(channel, 4); throw new IOException("Máy này không hỗ trợ duyệt"); }
+                if (result.Size < 0 || result.Kind > Pair || (result.Kind == Text && result.Size > MaxText))
+                    throw new IOException("Dữ liệu không hợp lệ");
+                if (approve != null && result.Kind != Pair && !approve(result))
+                {
+                    Deny(channel, 3);
+                    throw new IOException("Đã từ chối file từ " + result.Sender);
+                }
 
                 var reply = new MemoryStream();
                 reply.WriteByte(0);
@@ -189,41 +297,66 @@ public static class Proto
                     reply.Write(fresh, 0, 16);
                 }
 
-                if (kind == 1)
+                job.Total = result.Size;
+                if (result.Kind == Pair)
                 {
+                    WriteBE(reply, 0, 8);
+                    channel.Send(reply.ToArray());
+                    return result;
+                }
+                if (result.Kind == Text)
+                {
+                    WriteBE(reply, 0, 8);
                     channel.Send(reply.ToArray());
                     var text = new MemoryStream();
-                    Pull(channel, text, size, job);
+                    Pull(channel, text, result.Size, job);
                     result.Text = Encoding.UTF8.GetString(text.ToArray());
                 }
-                else result.Path = SaveFile(channel, reply.ToArray(), dir, name, size, job);
+                else result.Path = SaveFile(channel, reply, dir, result, Sha(senderId, transferKey), job);
                 channel.Send(new byte[] { 0 });
                 return result;
             }
         }
     }
 
-    static string SaveFile(Channel channel, byte[] reply, string dir, string name, long size, Job job)
+    static void Deny(Channel channel, byte status)
     {
-        var relative = SafePath(name);
+        channel.Send(new byte[] { status, 0, 0, 0, 0, 0, 0, 0, 0, 0 });
+    }
+
+    static string SaveFile(Channel channel, MemoryStream reply, string dir, Received info, byte[] identity, Job job)
+    {
+        var relative = SafePath(info.Name);
         var folder = Path.Combine(dir, Path.GetDirectoryName(relative));
         Directory.CreateDirectory(folder);
-        var part = Path.Combine(folder, Guid.NewGuid().ToString("N").Substring(0, 8) + ".part");
+        // Tên file dở dang cố định theo máy gửi và file, để lần sau gửi tiếp được
+        var part = Path.Combine(folder, "~" + Peers.Hex(identity).Substring(0, 12) + ".part");
+        bool done = false;
         try
         {
-            using (var file = File.Create(part))
+            using (var file = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
             {
-                channel.Send(reply);
-                Pull(channel, file, size, job);
+                long offset = file.Length <= info.Size ? file.Length : 0;
+                file.SetLength(offset);
+                file.Position = offset;
+                WriteBE(reply, offset, 8);
+                channel.Send(reply.ToArray());
+                job.Add(offset);
+                Pull(channel, file, info.Size - offset, job);
             }
             lock (typeof(Proto))
             {
                 var saved = FreePath(folder, Path.GetFileName(relative));
-                File.Move(part, saved);
+                System.IO.File.Move(part, saved);
+                done = true;
                 return saved;
             }
         }
-        finally { if (File.Exists(part)) File.Delete(part); }
+        finally
+        {
+            // Đứt mạng thì giữ lại phần đã nhận; người dùng huỷ thì xoá
+            if (!done && job.Cancelled && System.IO.File.Exists(part)) System.IO.File.Delete(part);
+        }
     }
 
     static void Pull(Channel channel, Stream to, long size, Job job)
@@ -234,7 +367,7 @@ public static class Proto
             if (data.Length == 0 || data.Length > left) throw new IOException("Dữ liệu không hợp lệ");
             to.Write(data, 0, data.Length);
             left -= data.Length;
-            job.Add(data.Length);
+            if (job != null) job.Add(data.Length);
         }
     }
 
@@ -261,9 +394,15 @@ public static class Proto
     static string FreePath(string dir, string name)
     {
         var path = Path.Combine(dir, name);
-        for (int i = 1; File.Exists(path) || Directory.Exists(path); i++)
+        for (int i = 1; System.IO.File.Exists(path) || Directory.Exists(path); i++)
             path = Path.Combine(dir, Path.GetFileNameWithoutExtension(name) + " (" + i + ")" + Path.GetExtension(name));
         return path;
+    }
+
+    // Khoá nhận diện file: cùng tên, kích thước, ngày sửa thì coi là cùng một file
+    public static byte[] TransferKey(string name, long size, long modified)
+    {
+        return Sha(Encoding.UTF8.GetBytes(name + "|" + size + "|" + modified)).Take(16).ToArray();
     }
 
     // ----- Mã hoá -----

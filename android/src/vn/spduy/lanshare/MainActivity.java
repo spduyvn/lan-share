@@ -27,6 +27,7 @@ import android.widget.*;
 import java.io.IOException;
 import java.net.InterfaceAddress;
 import java.util.*;
+import java.util.function.Consumer;
 
 public class MainActivity extends Activity implements Node.Listener {
     // Giống app trên máy tính; -1 = mỗi lần mở app, số dương là số phút
@@ -177,7 +178,7 @@ public class MainActivity extends Activity implements Node.Listener {
         TextView title = label("LanShare", 24, R.color.text);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, size(0, -2, 1));
-        header.addView(chip("Giao diện", v -> chooseTheme()));
+        header.addView(chip("Cài đặt", v -> showSettings()));
         header.addView(chip("Lịch sử", v -> showHistory()));
         root.addView(header);
 
@@ -330,6 +331,10 @@ public class MainActivity extends Activity implements Node.Listener {
             seenSent = node.sentCount;
             peerPin.setText(""); // đã ghép đôi, không cần PIN nữa
         }
+        if (node.pairedHost != null) {
+            host.setText(node.pairedHost);
+            node.pairedHost = null;
+        }
         showPeers();
     }
 
@@ -403,6 +408,78 @@ public class MainActivity extends Activity implements Node.Listener {
                     changed();
                     dialog.dismiss();
                 }).show();
+    }
+
+    private String version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "?";
+        }
+    }
+
+    private void showSettings() {
+        String[] items = {
+                "Giao diện: " + THEMES[prefs.getInt("theme", 0)],
+                "Hỏi trước khi nhận: " + (prefs.getBoolean("ask", false) ? "Bật" : "Tắt"),
+                "Cho laptop duyệt ảnh: " + (prefs.getBoolean("browse", false) ? "Bật" : "Tắt"),
+                "Phiên bản " + version()};
+        new AlertDialog.Builder(this).setTitle("Cài đặt")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) chooseTheme();
+                    else if (which == 1) {
+                        boolean on = !prefs.getBoolean("ask", false);
+                        prefs.edit().putBoolean("ask", on).apply();
+                        node.say(on ? "Từ giờ sẽ hỏi trước khi nhận" : "Nhận luôn, không hỏi");
+                        if (on && !notifyAllowed()) requestAccess();
+                    } else if (which == 2) toggleBrowse();
+                })
+                .setPositiveButton("Đóng", null).show();
+    }
+
+    private void toggleBrowse() {
+        if (prefs.getBoolean("browse", false)) {
+            prefs.edit().putBoolean("browse", false).apply();
+            node.say("Đã tắt cho laptop duyệt ảnh");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Cho laptop duyệt ảnh?")
+                .setMessage("Máy đã ghép đôi sẽ xem và tải được toàn bộ ảnh, video trên điện thoại này "
+                        + "mà không cần bạn bấm gì. Hãy tắt khi không dùng.")
+                .setPositiveButton("Bật", (d, w) -> {
+                    prefs.edit().putBoolean("browse", true).apply();
+                    if (access() != FULL) requestAccess();
+                    node.say("Laptop đã ghép đôi có thể duyệt ảnh");
+                })
+                .setNegativeButton("Huỷ", null).show();
+    }
+
+    @Override
+    public void ask(String question, String yes, Consumer<Boolean> answer) {
+        new AlertDialog.Builder(this).setMessage(question).setCancelable(false)
+                .setPositiveButton(yes, (d, w) -> answer.accept(true))
+                .setNegativeButton("Từ chối", (d, w) -> answer.accept(false))
+                .show();
+    }
+
+    /** Mở từ mã QR của laptop: lanshare://pair?h=IP&p=PIN */
+    private boolean takePairing(Intent intent) {
+        Uri link = intent.getData();
+        if (!Intent.ACTION_VIEW.equals(intent.getAction()) || link == null || !"lanshare".equals(link.getScheme()))
+            return false;
+        String target = link.getQueryParameter("h"), code = link.getQueryParameter("p");
+        // Liên kết có thể đến từ trang web bất kỳ: chỉ nhận địa chỉ mạng nội bộ và luôn hỏi lại
+        if (target == null || code == null || !code.matches("\\d{6}")
+                || !target.matches("(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.)[0-9.]+")) {
+            node.say("Liên kết ghép đôi không hợp lệ");
+            return true;
+        }
+        new AlertDialog.Builder(this).setTitle("Ghép đôi?")
+                .setMessage("Ghép đôi với máy tại " + target + ". Sau đó hai máy gửi file cho nhau không cần PIN.\n\n"
+                        + "Chỉ đồng ý nếu bạn vừa quét mã trên máy của mình.")
+                .setPositiveButton("Ghép đôi", (d, w) -> node.pair(target, Integer.parseInt(code)))
+                .setNegativeButton("Huỷ", null).show();
+        return true;
     }
 
     private void chooseTheme() {
@@ -571,6 +648,7 @@ public class MainActivity extends Activity implements Node.Listener {
 
     /** File hoặc đường link được chia sẻ từ app khác (menu Chia sẻ). */
     private void takeShared(Intent intent) {
+        if (takePairing(intent)) return;
         String action = intent.getAction();
         if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
         ClipData clip = intent.getClipData();

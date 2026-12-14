@@ -16,6 +16,14 @@ static class Setup
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LanShare", "quit-on-close");
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string SendToName = "Gửi tới điện thoại (LanShare).lnk";
+    const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LanShare";
+    static readonly string AskFlag = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LanShare", "ask-before-receive");
+
+    // Việc người dùng chọn trong hộp thoại: "update", "uninstall" hoặc null
+    public static string Action;
+
+    public static bool AskFirst { get { return File.Exists(AskFlag); } }
 
     public static bool IsInstalled
     {
@@ -40,6 +48,7 @@ static class Setup
     // Hỏi người dùng rồi làm. Trả về đường dẫn bản đã cài nếu cần chuyển sang chạy bản đó.
     public static string Show(IWin32Window owner)
     {
+        Action = null;
         using (var form = new Form())
         {
             form.SuspendLayout();
@@ -52,7 +61,7 @@ static class Setup
             form.FormBorderStyle = FormBorderStyle.FixedDialog;
             form.MaximizeBox = form.MinimizeBox = false;
             form.StartPosition = owner == null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent;
-            form.ClientSize = new Size(440, 318);
+            form.ClientSize = new Size(440, 402);
 
             bool fresh = !IsInstalled;
             var install = Box(form, "Cài vào máy này", 16, fresh);
@@ -65,17 +74,27 @@ static class Setup
             var firewall = Box(form, "Cho phép LanShare qua tường lửa (chỉ máy trong mạng nội bộ)", 196, true);
             var note = new Label { Text = "Windows sẽ hỏi quyền quản trị, hãy bấm Yes.", Tag = "sub" };
             note.SetBounds(34, 222, 390, 20);
+            var ask = Box(form, "Hỏi trước khi nhận file", 248, AskFirst);
+            var update = new Button { Text = "Gửi bản cập nhật sang điện thoại", DialogResult = DialogResult.Retry, FlatStyle = FlatStyle.Flat };
+            update.SetBounds(16, 286, 260, 32);
+            var remove = new Button { Text = "Gỡ cài đặt...", DialogResult = DialogResult.Abort, FlatStyle = FlatStyle.Flat, Enabled = File.Exists(Target) };
+            remove.SetBounds(284, 286, 140, 32);
+            update.Visible = remove.Visible = owner != null; // lần chạy đầu chưa có gì để cập nhật hay gỡ
+            form.Controls.AddRange(new Control[] { update, remove });
             var ok = new Button { Text = "Thực hiện", DialogResult = DialogResult.OK, Tag = "fill", FlatStyle = FlatStyle.Flat };
-            ok.SetBounds(228, 268, 96, 32);
+            ok.SetBounds(228, 352, 96, 32);
             var skip = new Button { Text = "Bỏ qua", DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat };
-            skip.SetBounds(332, 268, 92, 32);
+            skip.SetBounds(332, 352, 92, 32);
             form.Controls.AddRange(new Control[] { note, ok, skip });
             form.AcceptButton = ok;
             form.CancelButton = skip;
             form.ResumeLayout(false);
             form.Load += delegate { Theme.Apply(form); };
 
-            if (form.ShowDialog(owner) != DialogResult.OK) return null;
+            var choice = form.ShowDialog(owner);
+            if (choice == DialogResult.Retry) Action = "update";
+            if (choice == DialogResult.Abort) Action = "uninstall";
+            if (choice != DialogResult.OK) return null;
 
             var exe = Application.ExecutablePath;
             if (install.Checked && !IsInstalled)
@@ -119,11 +138,72 @@ static class Setup
                 if (tray.Checked) File.Delete(QuitFlag);
                 else File.WriteAllText(QuitFlag, "");
             });
+            Try(errors, "Hỏi trước khi nhận", () =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(AskFlag));
+                if (ask.Checked) File.WriteAllText(AskFlag, "");
+                else File.Delete(AskFlag);
+            });
+            if (File.Exists(Target)) Try(errors, "Danh sách ứng dụng", Register);
             if (errors.Count > 0) MessageBox.Show("Một số mục chưa làm được:\n\n" + string.Join("\n", errors.ToArray()), "LanShare");
             if (firewall.Checked && !AllowFirewall(exe))
                 MessageBox.Show("Chưa mở được tường lửa. Bạn có thể bấm lại trong app.", "LanShare");
             return Same(exe, Application.ExecutablePath) ? null : exe;
         }
+    }
+
+    // Hiện trong Settings > Apps để gỡ như app khác
+    static void Register()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(UninstallKey))
+        {
+            key.SetValue("DisplayName", "LanShare");
+            key.SetValue("DisplayVersion", LanShare.Version);
+            key.SetValue("DisplayIcon", Target);
+            key.SetValue("InstallLocation", Path.GetDirectoryName(Target));
+            key.SetValue("UninstallString", "\"" + Target + "\" --uninstall");
+            key.SetValue("NoModify", 1);
+            key.SetValue("NoRepair", 1);
+        }
+    }
+
+    public static bool Uninstall()
+    {
+        if (MessageBox.Show("Gỡ LanShare khỏi máy này?\n\nFile đã nhận và danh sách thiết bị đã lưu được giữ lại.",
+                "LanShare", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+        var errors = new List<string>();
+        Try(errors, "Lối tắt", () =>
+        {
+            foreach (var folder in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
+                File.Delete(Path.Combine(Environment.GetFolderPath(folder), "LanShare.lnk"));
+            File.Delete(SendTo);
+        });
+        Try(errors, "Khởi động cùng Windows", () =>
+        {
+            using (var key = Registry.CurrentUser.CreateSubKey(RunKey)) key.DeleteValue("LanShare", false);
+            Registry.CurrentUser.DeleteSubKey(UninstallKey, false);
+        });
+        if (File.Exists(Target))
+        {
+            Try(errors, "Tường lửa (cần quyền quản trị)", () => Elevate(Target, "--unfirewall"));
+            // Exe đang chạy không tự xoá được: đợi vài giây rồi xoá đúng file đó và thư mục nếu đã trống
+            Try(errors, "Xoá app", () => Process.Start(new ProcessStartInfo("cmd.exe",
+                "/c ping -n 4 127.0.0.1 >nul & del /q \"" + Target + "\" & rmdir \"" + Path.GetDirectoryName(Target) + "\"")
+                { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Path.GetTempPath() }));
+        }
+        MessageBox.Show(errors.Count == 0 ? "Đã gỡ LanShare." : "Đã gỡ, trừ:\n\n" + string.Join("\n", errors.ToArray()), "LanShare");
+        return true;
+    }
+
+    static void Elevate(string exe, string argument)
+    {
+        using (var process = Process.Start(new ProcessStartInfo(exe, argument) { Verb = "runas", UseShellExecute = true }))
+            process.WaitForExit();
+    }
+
+    public static int RemoveFirewall()
+    {
+        return Netsh("advfirewall firewall delete rule name=all dir=in program=\"" + Application.ExecutablePath + "\"");
     }
 
     static CheckBox Box(Form form, string text, int y, bool on)
