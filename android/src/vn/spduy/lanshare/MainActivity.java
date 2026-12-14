@@ -206,7 +206,13 @@ public class MainActivity extends Activity implements Node.Listener {
         mine.addView(options);
 
         LinearLayout target = card(root);
-        target.addView(caption("GỬI ĐẾN"));
+        LinearLayout title2 = row();
+        title2.addView(caption("GỬI ĐẾN"), size(0, -2, 1));
+        TextView scan = chip("⌗ Quét QR", v -> startActivityForResult(new Intent(this, ScanActivity.class), 3));
+        scan.setTextColor(getColor(R.color.accent));
+        scan.setBackground(rounded(R.color.soft, 18));
+        title2.addView(scan);
+        target.addView(title2);
         saved = row();
         HorizontalScrollView strip = new HorizontalScrollView(this);
         strip.setHorizontalScrollBarEnabled(false);
@@ -467,19 +473,22 @@ public class MainActivity extends Activity implements Node.Listener {
         Uri link = intent.getData();
         if (!Intent.ACTION_VIEW.equals(intent.getAction()) || link == null || !"lanshare".equals(link.getScheme()))
             return false;
-        String target = link.getQueryParameter("h"), code = link.getQueryParameter("p");
-        // Liên kết có thể đến từ trang web bất kỳ: chỉ nhận địa chỉ mạng nội bộ và luôn hỏi lại
+        confirmPairing(link.getQueryParameter("h"), link.getQueryParameter("p"));
+        return true;
+    }
+
+    /** Liên kết có thể đến từ trang web hay mã QR bất kỳ: chỉ nhận địa chỉ mạng nội bộ và luôn hỏi lại. */
+    private void confirmPairing(String target, String code) {
         if (target == null || code == null || !code.matches("\\d{6}")
                 || !target.matches("(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.)[0-9.]+")) {
             node.say("Liên kết ghép đôi không hợp lệ");
-            return true;
+            return;
         }
         new AlertDialog.Builder(this).setTitle("Ghép đôi?")
                 .setMessage("Ghép đôi với máy tại " + target + ". Sau đó hai máy gửi file cho nhau không cần PIN.\n\n"
                         + "Chỉ đồng ý nếu bạn vừa quét mã trên máy của mình.")
                 .setPositiveButton("Ghép đôi", (d, w) -> node.pair(target, Integer.parseInt(code)))
                 .setNegativeButton("Huỷ", null).show();
-        return true;
     }
 
     private void chooseTheme() {
@@ -673,6 +682,13 @@ public class MainActivity extends Activity implements Node.Listener {
 
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
+        if (request == 3 && result == RESULT_OK && data != null) {
+            // http://IP:45456/#p=PIN
+            Uri link = Uri.parse(data.getStringExtra("text"));
+            String fragment = link.getFragment();
+            confirmPairing(link.getHost(), fragment != null && fragment.startsWith("p=") ? fragment.substring(2) : null);
+            return;
+        }
         if (request != 1 || result != RESULT_OK || data == null) return;
         pending.clear();
         ClipData clip = data.getClipData();

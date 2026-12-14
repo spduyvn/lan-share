@@ -23,8 +23,9 @@ Invoke-Tool "$bt\aapt2.exe" compile --dir "$root\android\res" -o "$tmp\res.zip"
 Invoke-Tool "$bt\aapt2.exe" link -I $jar --manifest "$root\android\AndroidManifest.xml" -o "$tmp\unsigned.apk" --java "$tmp\gen" "$tmp\res.zip"
 $sources = (Get-ChildItem "$root\android\src", "$tmp\gen" -Recurse -Filter *.java).FullName
 Invoke-Tool "$env:JAVA_HOME\bin\javac.exe" -encoding utf-8 -nowarn --release 11 -classpath $jar -d "$tmp\classes" $sources
-$classes = (Get-ChildItem "$tmp\classes" -Recurse -Filter *.class).FullName
-Invoke-Tool "$bt\d8.bat" --release --min-api 29 --lib $jar --output "$tmp\dex" $classes
+# Gom class vao mot jar: liet ke tung file se vuot gioi han do dai dong lenh cua Windows
+Invoke-Tool "$env:JAVA_HOME\bin\jar.exe" cf "$tmp\classes.jar" -C "$tmp\classes" .
+Invoke-Tool "$bt\d8.bat" --release --min-api 29 --lib $jar --output "$tmp\dex" "$tmp\classes.jar"
 Invoke-Tool "$env:JAVA_HOME\bin\jar.exe" uf "$tmp\unsigned.apk" -C "$tmp\dex" classes.dex
 Invoke-Tool "$bt\zipalign.exe" -f 4 "$tmp\unsigned.apk" "$tmp\aligned.apk"
 

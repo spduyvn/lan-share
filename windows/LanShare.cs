@@ -12,12 +12,12 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.1.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.0";
+    public const string Version = "6.1";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

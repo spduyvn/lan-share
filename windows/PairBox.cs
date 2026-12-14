@@ -44,7 +44,7 @@ class PairBox : Form
         picture.BackColor = Color.White;
         var help = new Label
         {
-            Text = "1. Mở camera điện thoại và quét mã\n2. Mở liên kết, bấm \"Mở LanShare để ghép đôi\"\n3. Xác nhận trên điện thoại",
+            Text = "Trên điện thoại: mở LanShare, bấm \"Quét QR\"\nrồi xác nhận ghép đôi.\n(Quét bằng camera thường cũng được.)",
             TextAlign = ContentAlignment.MiddleCenter
         };
         help.SetBounds(16, 306, 308, 64);

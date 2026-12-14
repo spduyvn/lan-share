@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="vn.spduy.lanshare"
-    android:versionCode="9"
-    android:versionName="6.0">
+    android:versionCode="10"
+    android:versionName="6.1">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Để mời cài bản cập nhật do laptop gửi sang; Android vẫn hỏi người dùng -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Chỉ dùng khi bấm Quét QR -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Để hiện thư viện ảnh và video; người dùng phải đồng ý khi app hỏi -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
@@ -49,6 +52,10 @@
                 <data android:scheme="lanshare" android:host="pair" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
         <service
             android:name=".ReceiveService"
             android:exported="false"

@@ -39,7 +39,7 @@ Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau *
 ## Từ bản 6.0
 
 - **Gửi tiếp:** đứt mạng thì tự thử lại và gửi tiếp từ chỗ dở (file dở dang giữ tối đa 7 ngày).
-- **Ghép đôi bằng QR:** bấm **Mã QR** trên laptop, quét bằng camera điện thoại, mở liên kết rồi bấm nút ghép đôi. PIN không đi qua mạng khi quét.
+- **Ghép đôi bằng QR:** bấm **Mã QR** trên laptop, bấm **Quét QR** trong app điện thoại rồi xác nhận (quét bằng camera thường cũng được). PIN không đi qua mạng khi quét.
 - **Duyệt điện thoại:** bật **Cài đặt > Cho laptop duyệt ảnh** trên điện thoại, rồi bấm **Duyệt điện thoại** trên laptop (1000 mục mới nhất).
 - **Hỏi trước khi nhận:** bật trong cài đặt của máy nhận.
 - **Ctrl+Alt+V** (Windows): gửi ngay clipboard tới máy đang chọn.
