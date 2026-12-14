@@ -5,8 +5,8 @@ $work = "$env:TEMP\lanshare-test"
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$work\classes", "$work\in", "$work\from-java", "$work\from-cs" | Out-Null
 
-Add-Type -Path "$root\windows\Proto.cs", "$root\windows\Peers.cs" -ReferencedAssemblies System.Core
-& "$env:JAVA_HOME\bin\javac.exe" -encoding utf-8 -d "$work\classes" "$root\android\src\vn\spduy\lanshare\Proto.java" "$root\android\src\vn\spduy\lanshare\Peers.java" "$PSScriptRoot\Interop.java"
+Add-Type -Path "$root\windows\Proto.cs", "$root\windows\Peers.cs", "$root\windows\L.cs" -ReferencedAssemblies System.Core
+& "$env:JAVA_HOME\bin\javac.exe" -encoding utf-8 -d "$work\classes" "$root\android\src\vn\spduy\lanshare\Proto.java" "$root\android\src\vn\spduy\lanshare\Peers.java" "$root\android\src\vn\spduy\lanshare\Lang.java" "$PSScriptRoot\Interop.java"
 if ($LASTEXITCODE -ne 0) { throw 'javac failed' }
 
 $sample = "$work\in\sample.bin"

@@ -13,13 +13,13 @@ class PairBox : Form
     public const int WebPort = 45456;
 
     // PIN nằm sau dấu # nên không bao giờ được gửi qua mạng; trang chỉ chuyển nó cho app trên chính điện thoại
-    const string Page = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+    static string Page { get { return "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
         + "<title>LanShare</title><body style='font-family:sans-serif;text-align:center;padding:48px 24px'>"
-        + "<h2>Ghép đôi LanShare</h2><p><a id=a style='display:inline-block;background:#0e8f3a;color:#fff;padding:16px 28px;"
-        + "border-radius:12px;text-decoration:none;font-size:20px'>Mở LanShare để ghép đôi</a></p>"
-        + "<p style=color:#777>Cần cài LanShare trên điện thoại trước.</p>"
+        + L.T("<h2>Ghép đôi LanShare</h2><p><a id=a style='display:inline-block;background:#0e8f3a;color:#fff;padding:16px 28px;")
+        + L.T("border-radius:12px;text-decoration:none;font-size:20px'>Mở LanShare để ghép đôi</a></p>")
+        + L.T("<p style=color:#777>Cần cài LanShare trên điện thoại trước.</p>")
         + "<script>var p=new URLSearchParams(location.hash.slice(1)).get('p');document.getElementById('a').href="
-        + "'intent://pair?h='+location.hostname+'&p='+encodeURIComponent(p)+'#Intent;scheme=lanshare;package=vn.spduy.lanshare;end'</script>";
+        + "'intent://pair?h='+location.hostname+'&p='+encodeURIComponent(p)+'#Intent;scheme=lanshare;package=vn.spduy.lanshare;end'</script>"; } }
 
     readonly PictureBox picture = new PictureBox();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -31,7 +31,7 @@ class PairBox : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "Ghép đôi bằng mã QR";
+        Text = L.T("Ghép đôi bằng mã QR");
         Tag = "card";
         Font = new Font("Segoe UI", 9.5f);
         Icon = icon;
@@ -44,11 +44,11 @@ class PairBox : Form
         picture.BackColor = Color.White;
         var help = new Label
         {
-            Text = "Trên điện thoại: mở LanShare, bấm \"Quét QR\"\nrồi xác nhận ghép đôi.\n(Quét bằng camera thường cũng được.)",
+            Text = L.T("Trên điện thoại: mở LanShare, bấm \"Quét QR\"\nrồi xác nhận ghép đôi.\n(Quét bằng camera thường cũng được.)"),
             TextAlign = ContentAlignment.MiddleCenter
         };
         help.SetBounds(16, 306, 308, 64);
-        var note = new Label { Text = "Chỉ cho người bạn tin cậy quét mã này.", Tag = "sub", TextAlign = ContentAlignment.MiddleCenter };
+        var note = new Label { Text = L.T("Chỉ cho người bạn tin cậy quét mã này."), Tag = "sub", TextAlign = ContentAlignment.MiddleCenter };
         note.SetBounds(16, 380, 308, 24);
         Controls.AddRange(new Control[] { picture, help, note });
         ResumeLayout(false);
@@ -69,7 +69,7 @@ class PairBox : Form
                 var listener = web;
                 new Thread(() => Serve(listener)) { IsBackground = true }.Start();
             }
-            catch (SocketException e) { help.Text = "Không mở được trang ghép đôi: " + e.Message; }
+            catch (SocketException e) { help.Text = L.T("Không mở được trang ghép đôi: ") + e.Message; }
             timer.Start();
         };
         timer.Tick += delegate { if (pin() != shown) draw(); }; // PIN đổi thì vẽ lại

@@ -103,7 +103,7 @@ public static class Proto
             {
                 job.Attach(Client);
                 var connect = Client.BeginConnect(host, port, null, null);
-                if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new IOException("Không kết nối được tới " + host);
+                if (!connect.AsyncWaitHandle.WaitOne(5000)) throw new IOException(L.T("Không kết nối được tới ") + host);
                 Client.EndConnect(connect);
                 Client.SendTimeout = Client.ReceiveTimeout = Timeout;
                 var net = Client.GetStream();
@@ -150,11 +150,11 @@ public static class Proto
             var reply = new MemoryStream(Channel.Receive());
             Client.ReceiveTimeout = Timeout;
             int status = reply.ReadByte(), hasKey = reply.ReadByte();
-            if (status == 1) throw new Rejected(pin == 0 ? "Nhập PIN của " + Name + " (chỉ cần lần đầu)" : "Sai PIN");
-            if (status == 2) throw new Rejected("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN bên đó");
-            if (status == 3) throw new Rejected(Name + " đã từ chối nhận");
-            if (status == 4) throw new Rejected(Name + " chưa cho phép việc này");
-            if (status != 0) throw new IOException("Máy nhận trả lời lạ");
+            if (status == 1) throw new Rejected(pin == 0 ? L.T("Nhập PIN của ") + Name + L.T(" (chỉ cần lần đầu)") : "Sai PIN");
+            if (status == 2) throw new Rejected(L.T("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN bên đó"));
+            if (status == 3) throw new Rejected(Name + L.T(" đã từ chối nhận"));
+            if (status == 4) throw new Rejected(Name + L.T(" chưa cho phép việc này"));
+            if (status != 0) throw new IOException(L.T("Máy nhận trả lời lạ"));
             if (hasKey == 1) book.Save(Id, Name, host, ReadFully(reply, 16));
             else book.Seen(Id, Name, host);
             return ReadBE(reply, 8);
@@ -167,12 +167,12 @@ public static class Proto
     public static string Send(string host, int port, int pin, int kind, string name, Stream data, long size,
         byte[] transferKey, Batch batch, Peers book, Job job)
     {
-        if (job.Cancelled) throw new IOException("Đã huỷ");
+        if (job.Cancelled) throw new IOException(L.T("Đã huỷ"));
         using (var link = new Link(host, port, book, job))
         {
             long offset = link.Open(pin, kind, name, size, transferKey, batch);
             if (kind == Pair) return link.Id;
-            if (offset < 0 || offset > size) throw new IOException("Máy nhận trả lời lạ");
+            if (offset < 0 || offset > size) throw new IOException(L.T("Máy nhận trả lời lạ"));
             if (offset > 0)
             {
                 data.Position = offset;
@@ -182,7 +182,7 @@ public static class Proto
             for (long left = size - offset; left > 0; )
             {
                 int n = data.Read(buffer, 0, (int)Math.Min(Chunk, left));
-                if (n <= 0) throw new Rejected("File bị thay đổi trong lúc gửi");
+                if (n <= 0) throw new Rejected(L.T("File bị thay đổi trong lúc gửi"));
                 link.Channel.Send(buffer, n);
                 left -= n;
                 job.Add(n);
@@ -231,7 +231,7 @@ public static class Proto
             client.SendTimeout = client.ReceiveTimeout = Timeout;
             var net = client.GetStream();
             var from = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
-            if (Encoding.ASCII.GetString(ReadFully(net, 4)) != "LS04") throw new IOException("Kết nối lạ hoặc máy gửi khác phiên bản");
+            if (Encoding.ASCII.GetString(ReadFully(net, 4)) != "LS04") throw new IOException(L.T("Kết nối lạ hoặc máy gửi khác phiên bản"));
             var theirs = ReadFully(net, 64);
 
             using (var ecdh = NewKey())
@@ -263,23 +263,23 @@ public static class Proto
                 bool trusted = key != null && Proof(key, theirs, mine).SequenceEqual(proof);
                 if (!trusted)
                 {
-                    if (got == 0) { Deny(channel, 1); throw new IOException(result.Sender + " chưa được lưu, cần nhập PIN bên máy gửi"); }
-                    if (fails >= MaxFails) { Deny(channel, 2); throw new IOException("Đã khoá do sai PIN nhiều lần, hãy đổi PIN"); }
+                    if (got == 0) { Deny(channel, 1); throw new IOException(result.Sender + L.T(" chưa được lưu, cần nhập PIN bên máy gửi")); }
+                    if (fails >= MaxFails) { Deny(channel, 2); throw new IOException(L.T("Đã khoá do sai PIN nhiều lần, hãy đổi PIN")); }
                     if (got != pin)
                     {
                         System.Threading.Interlocked.Increment(ref fails);
                         System.Threading.Thread.Sleep(1000);
                         Deny(channel, 1);
-                        throw new IOException("Có máy gửi sai PIN");
+                        throw new IOException(L.T("Có máy gửi sai PIN"));
                     }
                 }
-                if (result.Kind == Browse) { Deny(channel, 4); throw new IOException("Máy này không hỗ trợ duyệt"); }
+                if (result.Kind == Browse) { Deny(channel, 4); throw new IOException(L.T("Máy này không hỗ trợ duyệt")); }
                 if (result.Size < 0 || result.Kind > Pair || (result.Kind == Text && result.Size > MaxText))
-                    throw new IOException("Dữ liệu không hợp lệ");
+                    throw new IOException(L.T("Dữ liệu không hợp lệ"));
                 if (approve != null && result.Kind != Pair && !approve(result))
                 {
                     Deny(channel, 3);
-                    throw new IOException("Đã từ chối file từ " + result.Sender);
+                    throw new IOException(L.T("Đã từ chối file từ ") + result.Sender);
                 }
 
                 var reply = new MemoryStream();
@@ -364,7 +364,7 @@ public static class Proto
         for (long left = size; left > 0; )
         {
             var data = channel.Receive();
-            if (data.Length == 0 || data.Length > left) throw new IOException("Dữ liệu không hợp lệ");
+            if (data.Length == 0 || data.Length > left) throw new IOException(L.T("Dữ liệu không hợp lệ"));
             to.Write(data, 0, data.Length);
             left -= data.Length;
             if (job != null) job.Add(data.Length);
@@ -481,10 +481,10 @@ public static class Proto
         public byte[] Receive()
         {
             long length = ReadBE(net, 4);
-            if (length < 32 || length > MaxText + 64) throw new IOException("Dữ liệu không hợp lệ");
+            if (length < 32 || length > MaxText + 64) throw new IOException(L.T("Dữ liệu không hợp lệ"));
             var body = ReadFully(net, (int)length);
             var mac = ReadFully(net, 32);
-            if (!Mac(receiveMac, got++, body).SequenceEqual(mac)) throw new IOException("Dữ liệu bị sửa trên đường truyền");
+            if (!Mac(receiveMac, got++, body).SequenceEqual(mac)) throw new IOException(L.T("Dữ liệu bị sửa trên đường truyền"));
             receive.IV = body.Take(16).ToArray();
             using (var decrypt = receive.CreateDecryptor()) return decrypt.TransformFinalBlock(body, 16, body.Length - 16);
         }
@@ -517,7 +517,7 @@ public static class Proto
         for (int done = 0; done < count; )
         {
             int n = s.Read(data, done, count - done);
-            if (n <= 0) throw new IOException("Đứt kết nối");
+            if (n <= 0) throw new IOException(L.T("Đứt kết nối"));
             done += n;
         }
         return data;

@@ -6,7 +6,7 @@ using System.Windows.Forms;
 // Màu sáng/tối. Vai trò màu của mỗi control được ghi trong Tag.
 static class Theme
 {
-    public static readonly string[] Names = { "Theo hệ thống", "Sáng", "Tối" };
+    public static readonly string[] Names = { L.T("Theo hệ thống"), L.T("Sáng"), L.T("Tối") };
 
     public static bool Dark;
     public static Color Bg, Card, Text, Sub, Accent, Soft, Field, Line, Danger, DangerSoft;

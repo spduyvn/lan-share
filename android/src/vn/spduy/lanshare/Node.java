@@ -90,7 +90,7 @@ final class Node {
     private final WifiManager.MulticastLock multicast;
 
     final List<String> history = new ArrayList<>();
-    String status = "Mẹo: giữ một ảnh rồi kéo để chọn nhiều";
+    String status = "";
     int percent;
     volatile int pin;
     /** Số mục đã gửi xong, để màn hình biết mà cập nhật. */
@@ -109,11 +109,13 @@ final class Node {
     private Node(Context context) {
         this.context = context;
         prefs = context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE);
+        Lang.english = prefs.getBoolean("english", false);
         try {
             book = new Peers(new File(context.getFilesDir(), "peers.txt"), Build.MODEL);
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+        status = Lang.t("Mẹo: giữ một ảnh rồi kéo để chọn nhiều");
         book.onChanged(this::notifyChanged);
         prefs.edit().remove("peerPin").apply();
         pin = prefs.getInt("pin", 0);
@@ -126,9 +128,9 @@ final class Node {
         awake.setReferenceCounted(false);
         notifications = context.getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(
-                new NotificationChannel(CHANNEL_STATUS, "Trạng thái", NotificationManager.IMPORTANCE_LOW));
+                new NotificationChannel(CHANNEL_STATUS, Lang.t("Trạng thái"), NotificationManager.IMPORTANCE_LOW));
         notifications.createNotificationChannel(
-                new NotificationChannel(CHANNEL_RECEIVED, "Đã nhận", NotificationManager.IMPORTANCE_DEFAULT));
+                new NotificationChannel(CHANNEL_RECEIVED, Lang.t("Đã nhận"), NotificationManager.IMPORTANCE_DEFAULT));
     }
 
     void setListener(Listener value) {
@@ -157,14 +159,14 @@ final class Node {
             ServerSocket socket = server;
             new Thread(() -> listen(socket)).start();
         } catch (IOException e) {
-            say("Không nhận file được: " + e.getMessage());
+            say(Lang.t("Không nhận file được: ") + e.getMessage());
         }
         try {
             discovery = new DatagramSocket(Proto.UDP_PORT);
             DatagramSocket socket = discovery;
             new Thread(() -> answerDiscovery(socket)).start();
         } catch (IOException e) {
-            say("Máy khác sẽ không tự tìm thấy máy này: " + e.getMessage());
+            say(Lang.t("Máy khác sẽ không tự tìm thấy máy này: ") + e.getMessage());
         }
         main.post(tick);
     }
@@ -206,7 +208,7 @@ final class Node {
         main.removeCallbacks(tick);
         if (due() && !busy() && System.currentTimeMillis() - lastReceive > 60000) {
             newPin();
-            say("PIN đã tự đổi");
+            say(Lang.t("PIN đã tự đổi"));
         }
         main.postDelayed(tick, 15000);
     }
@@ -231,13 +233,13 @@ final class Node {
     Notification statusNotification(PendingIntent stop) {
         Notification.Builder builder = new Notification.Builder(context, CHANNEL_STATUS)
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(busy() ? status : "Sẵn sàng nhận file")
+                .setContentTitle(busy() ? status : Lang.t("Sẵn sàng nhận file"))
                 .setContentText("PIN " + pin)
                 .setContentIntent(openApp())
                 .setOnlyAlertOnce(true)
                 .setOngoing(true);
         if (busy()) builder.setProgress(100, percent, false);
-        builder.addAction(new Notification.Action.Builder(null, "Tắt nhận nền", stop).build());
+        builder.addAction(new Notification.Action.Builder(null, Lang.t("Tắt nhận nền"), stop).build());
         return builder.build();
     }
 
@@ -270,7 +272,7 @@ final class Node {
             double speed = done / Math.max((now - start) / 1000.0, 0.001);
             long left = (long) Math.ceil((total - done) / Math.max(speed, 1));
             int value = (int) Math.min(100, done * 100 / total);
-            String text = String.format(Locale.US, "%s %d%% · %s/s · còn %d:%02d", verb, value,
+            String text = String.format(Locale.US, Lang.t("%s %d%% · %s/s · còn %d:%02d"), verb, value,
                     android.text.format.Formatter.formatShortFileSize(context, (long) speed), left / 60, left % 60);
             main.post(() -> {
                 percent = value;
@@ -328,7 +330,7 @@ final class Node {
     void send(String target, int code, List<Outgoing> items, Runnable onSuccess) {
         Proto.Job job = new Proto.Job();
         // Đăng ký ngay để nút Huỷ dùng được cả khi còn chờ đợt trước
-        track(job, "Gửi");
+        track(job, Lang.t("Gửi"));
         sender.execute(() -> {
             int done = 0;
             try {
@@ -348,14 +350,14 @@ final class Node {
                     if (item.sentKey != null) markSent(id, item.sentKey);
                     done++;
                 }
-                say(items.get(0).text != null ? "Đã gửi văn bản" : "Đã gửi " + done + " file");
+                say(items.get(0).text != null ? Lang.t("Đã gửi văn bản") : Lang.t("Đã gửi ") + done + Lang.t(" file"));
                 main.post(() -> {
                     sentCount++;
                     onSuccess.run();
                     notifyChanged();
                 });
             } catch (Exception e) {
-                say(job.cancelled ? "Đã huỷ sau " + done + "/" + items.size() + " mục" : "Lỗi: " + e.getMessage());
+                say(job.cancelled ? Lang.t("Đã huỷ sau ") + done + "/" + items.size() + Lang.t(" mục") : Lang.t("Lỗi: ") + e.getMessage());
             } finally {
                 untrack(job);
             }
@@ -383,7 +385,7 @@ final class Node {
         byte[] key = null;
         if (text == null) {
             name = nameOf(item.uri, size);
-            if (size[0] < 0) throw new IOException("Không đọc được kích thước " + name);
+            if (size[0] < 0) throw new IOException(Lang.t("Không đọc được kích thước ") + name);
             key = Proto.transferKey(name, size[0], modifiedOf(item.uri));
         } else size[0] = text.length;
         long before = job.done;
@@ -398,7 +400,7 @@ final class Node {
             } catch (IOException e) {
                 if (job.cancelled || attempt == 4) throw e;
             }
-            say("Mất kết nối, thử lại lần " + attempt + "...");
+            say(Lang.t("Mất kết nối, thử lại lần ") + attempt + "...");
             for (int i = 0; i < attempt * 20 && !job.cancelled; i++) {
                 try {
                     Thread.sleep(100);
@@ -406,24 +408,24 @@ final class Node {
                     throw new IOException(e);
                 }
             }
-            if (job.cancelled) throw new IOException("Đã huỷ");
+            if (job.cancelled) throw new IOException(Lang.t("Đã huỷ"));
         }
     }
 
     /** Ghép đôi từ mã QR: chỉ bắt tay, không gửi file. */
     void pair(String target, int code) {
-        Proto.Job job = track(new Proto.Job(), "Ghép đôi");
+        Proto.Job job = track(new Proto.Job(), Lang.t("Ghép đôi"));
         sender.execute(() -> {
             try {
                 Proto.send(target, Proto.TCP_PORT, code, Proto.PAIR, "", null, 0, null, new Proto.Batch(), book, job);
-                say("Đã ghép đôi với máy " + target);
+                say(Lang.t("Đã ghép đôi với máy ") + target);
                 main.post(() -> {
                     prefs.edit().putString("host", target).apply();
                     pairedHost = target;
                     notifyChanged();
                 });
             } catch (Exception e) {
-                say("Không ghép đôi được: " + e.getMessage());
+                say(Lang.t("Không ghép đôi được: ") + e.getMessage());
             } finally {
                 untrack(job);
             }
@@ -478,7 +480,7 @@ final class Node {
                     .getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.US));
             if (type != null) values.put(MediaStore.MediaColumns.MIME_TYPE, type);
             uri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (uri == null) throw new IOException("Không tạo được file");
+            if (uri == null) throw new IOException(Lang.t("Không tạo được file"));
             prefs.edit().putString(remember, uri.toString()).apply();
             return context.getContentResolver().openOutputStream(uri);
         }
@@ -519,7 +521,7 @@ final class Node {
         private Gallery.Item find(String id) throws IOException {
             if (items.isEmpty()) list();
             Gallery.Item item = items.get(id);
-            if (item == null) throw new IOException("Không còn file này");
+            if (item == null) throw new IOException(Lang.t("Không còn file này"));
             return item;
         }
 
@@ -534,7 +536,7 @@ final class Node {
             Gallery.Item item = find(id);
             long[] size = new long[1];
             String name = nameOf(item.uri(), size);
-            if (size[0] < 0) throw new IOException("Không đọc được " + name);
+            if (size[0] < 0) throw new IOException(Lang.t("Không đọc được ") + name);
             return new Proto.Source(name, size[0], context.getContentResolver().openInputStream(item.uri()));
         }
     }
@@ -545,10 +547,10 @@ final class Node {
             synchronized (asking) {
                 Boolean known = approved.get(info.batchId);
                 if (known != null) return known;
-                String what = info.kind == Proto.TEXT ? "một đoạn văn bản"
+                String what = info.kind == Proto.TEXT ? Lang.t("một đoạn văn bản")
                         : info.count > 1 ? info.count + " file (" + readable(info.total) + ")"
                         : info.name + " (" + readable(info.size) + ")";
-                boolean answer = askUser(info.sender + " muốn gửi " + what);
+                boolean answer = askUser(info.sender + Lang.t(" muốn gửi ") + what);
                 approved.put(info.batchId, answer);
                 return answer;
             }
@@ -556,7 +558,7 @@ final class Node {
 
         public Proto.Library library() {
             if (!prefs.getBoolean("browse", false)) return null;
-            say("Máy đã ghép đôi đang xem thư viện ảnh");
+            say(Lang.t("Máy đã ghép đôi đang xem thư viện ảnh"));
             return new Media();
         }
     }
@@ -576,17 +578,17 @@ final class Node {
         int id = notificationId++;
         main.post(() -> {
             if (listener != null) {
-                listener.ask(question + ".", "Nhận", answer);
+                listener.ask(question + ".", Lang.t("Nhận"), answer);
                 return;
             }
             questions.put(id, answer);
             Notification note = new Notification.Builder(context, CHANNEL_RECEIVED)
                     .setSmallIcon(R.drawable.ic_stat)
-                    .setContentTitle("Nhận file?")
+                    .setContentTitle(Lang.t("Nhận file?"))
                     .setContentText(question)
                     .setStyle(new Notification.BigTextStyle().bigText(question))
-                    .addAction(reply(id, true, "Nhận"))
-                    .addAction(reply(id, false, "Từ chối"))
+                    .addAction(reply(id, true, Lang.t("Nhận")))
+                    .addAction(reply(id, false, Lang.t("Từ chối")))
                     .build();
             notifications.notify(id, note);
         });
@@ -639,9 +641,9 @@ final class Node {
                 .setDataAndType(apk, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         main.post(() -> {
-            String title = "Có bản LanShare " + info.versionName;
+            String title = Lang.t("Có bản LanShare ") + info.versionName;
             if (listener != null) {
-                listener.ask(title + ". Cài ngay?", "Cài", yes -> {
+                listener.ask(title + Lang.t(". Cài ngay?"), Lang.t("Cài"), yes -> {
                     if (yes) context.startActivity(install);
                 });
                 return;
@@ -649,7 +651,7 @@ final class Node {
             notifications.notify(notificationId++, new Notification.Builder(context, CHANNEL_RECEIVED)
                     .setSmallIcon(R.drawable.ic_stat)
                     .setContentTitle(title)
-                    .setContentText("Chạm để cài")
+                    .setContentText(Lang.t("Chạm để cài"))
                     .setContentIntent(PendingIntent.getActivity(context, 2, install,
                             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
                     .setAutoCancel(true)
@@ -666,25 +668,25 @@ final class Node {
                 break;
             }
             new Thread(() -> {
-                Proto.Job job = track(new Proto.Job(), "Nhận");
+                Proto.Job job = track(new Proto.Job(), Lang.t("Nhận"));
                 try {
                     Downloads downloads = new Downloads();
                     Proto.Received got = Proto.receive(client, pin, downloads, book, job, new Decide());
                     if (got.kind == Proto.PAIR) {
-                        say("Đã ghép đôi với " + got.sender);
-                        popup("Đã ghép đôi", got.sender);
-                    } else if (got.kind == Proto.BROWSE) say(got.sender + " đã xem thư viện ảnh");
+                        say(Lang.t("Đã ghép đôi với ") + got.sender);
+                        popup(Lang.t("Đã ghép đôi"), got.sender);
+                    } else if (got.kind == Proto.BROWSE) say(got.sender + Lang.t(" đã xem thư viện ảnh"));
                     else if (got.text != null) deliverText(got);
                     else {
-                        say("Đã nhận " + got.path);
-                        popup("Đã nhận từ " + got.sender, got.path);
+                        say(Lang.t("Đã nhận ") + got.path);
+                        popup(Lang.t("Đã nhận từ ") + got.sender, got.path);
                         main.post(() -> {
                             if (listener != null) listener.received();
                         });
                         if (got.path.equals("LanShare.apk")) offerUpdate(downloads.uri);
                     }
                 } catch (Exception e) {
-                    say(job.cancelled ? "Đã huỷ nhận" : "Lỗi: " + e.getMessage());
+                    say(job.cancelled ? Lang.t("Đã huỷ nhận") : Lang.t("Lỗi: ") + e.getMessage());
                 } finally {
                     lastReceive = System.currentTimeMillis();
                     untrack(job);
@@ -697,8 +699,8 @@ final class Node {
         main.post(() -> {
             context.getSystemService(ClipboardManager.class)
                     .setPrimaryClip(ClipData.newPlainText("LanShare", got.text));
-            say("Văn bản từ " + got.sender + " đã vào clipboard: " + got.text);
-            popup("Văn bản từ " + got.sender + " (đã chép)", got.text);
+            say(Lang.t("Văn bản từ ") + got.sender + Lang.t(" đã vào clipboard: ") + got.text);
+            popup(Lang.t("Văn bản từ ") + got.sender + Lang.t(" (đã chép)"), got.text);
         });
     }
 
@@ -740,7 +742,7 @@ final class Node {
     }
 
     void discover(Found result) {
-        say("Đang tìm...");
+        say(Lang.t("Đang tìm..."));
         new Thread(() -> {
             Map<String, String> found = new LinkedHashMap<>();
             String preferred = null;
@@ -778,8 +780,8 @@ final class Node {
                 }
             }
             for (Map.Entry<String, String> device : found.entrySet())
-                say("Thấy " + device.getValue() + " (" + device.getKey() + ")");
-            if (found.isEmpty()) say("Không thấy máy nào. Hãy mở app bên kia, hoặc nhập IP bằng tay.");
+                say(Lang.t("Thấy ") + device.getValue() + " (" + device.getKey() + ")");
+            if (found.isEmpty()) say(Lang.t("Không thấy máy nào. Hãy mở app bên kia, hoặc nhập IP bằng tay."));
             else {
                 String choice = preferred != null ? preferred : found.keySet().iterator().next();
                 main.post(() -> result.at(choice));

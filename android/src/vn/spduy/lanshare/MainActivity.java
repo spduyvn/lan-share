@@ -53,7 +53,9 @@ public class MainActivity extends Activity implements Node.Listener {
     /** Ép sáng hoặc tối theo lựa chọn của người dùng. */
     @Override
     protected void attachBaseContext(Context base) {
-        int theme = base.getSharedPreferences("MainActivity", MODE_PRIVATE).getInt("theme", 0);
+        SharedPreferences saved = base.getSharedPreferences("MainActivity", MODE_PRIVATE);
+        Lang.english = saved.getBoolean("english", false);
+        int theme = saved.getInt("theme", 0);
         if (theme != 0) {
             Configuration forced = new Configuration();
             forced.fontScale = 0; // giữ nguyên cỡ chữ của máy
@@ -178,20 +180,20 @@ public class MainActivity extends Activity implements Node.Listener {
         TextView title = label("LanShare", 24, R.color.text);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         header.addView(title, size(0, -2, 1));
-        header.addView(chip("Cài đặt", v -> showSettings()));
-        header.addView(chip("Lịch sử", v -> showHistory()));
+        header.addView(chip(Lang.t("Cài đặt"), v -> showSettings()));
+        header.addView(chip(Lang.t("Lịch sử"), v -> showHistory()));
         root.addView(header);
 
         LinearLayout mine = card(root);
-        info = caption("MÁY NÀY");
+        info = caption(Lang.t("MÁY NÀY"));
         mine.addView(info);
         LinearLayout pinRow = row();
         pinView = label("", 28, R.color.accent);
         pinView.setTypeface(Typeface.DEFAULT_BOLD);
         pinRow.addView(pinView, size(0, -2, 1));
-        pinRow.addView(button("Đổi PIN", false, v -> {
+        pinRow.addView(button(Lang.t("Đổi PIN"), false, v -> {
             node.newPin();
-            node.say("Đã đổi PIN");
+            node.say(Lang.t("Đã đổi PIN"));
         }), size(-2, dp(40), 0));
         mine.addView(pinRow);
         LinearLayout options = row();
@@ -207,8 +209,8 @@ public class MainActivity extends Activity implements Node.Listener {
 
         LinearLayout target = card(root);
         LinearLayout title2 = row();
-        title2.addView(caption("GỬI ĐẾN"), size(0, -2, 1));
-        TextView scan = chip("⌗ Quét QR", v -> startActivityForResult(new Intent(this, ScanActivity.class), 3));
+        title2.addView(caption(Lang.t("GỬI ĐẾN")), size(0, -2, 1));
+        TextView scan = chip(Lang.t("⌗ Quét QR"), v -> startActivityForResult(new Intent(this, ScanActivity.class), 3));
         scan.setTextColor(getColor(R.color.accent));
         scan.setBackground(rounded(R.color.soft, 18));
         title2.addView(scan);
@@ -219,12 +221,12 @@ public class MainActivity extends Activity implements Node.Listener {
         strip.addView(saved);
         target.addView(strip);
         LinearLayout peer = row();
-        host = input("IP máy nhận", InputType.TYPE_CLASS_PHONE);
+        host = input(Lang.t("IP máy nhận"), InputType.TYPE_CLASS_PHONE);
         host.setText(prefs.getString("host", ""));
-        peerPin = input("PIN (lần đầu)", InputType.TYPE_CLASS_NUMBER);
+        peerPin = input(Lang.t("PIN (lần đầu)"), InputType.TYPE_CLASS_NUMBER);
         peer.addView(host, size(0, -2, 3));
         peer.addView(peerPin, size(0, -2, 2));
-        peer.addView(button("Tìm", false, v -> node.discover(ip -> {
+        peer.addView(button(Lang.t("Tìm"), false, v -> node.discover(ip -> {
             host.setText(ip);
             prefs.edit().putString("host", ip).apply();
             showPeers();
@@ -233,17 +235,17 @@ public class MainActivity extends Activity implements Node.Listener {
 
         LinearLayout filters = row();
         filters.setPadding(dp(12), dp(8), dp(12), dp(8));
-        String[] names = {"Tất cả", "Ảnh", "Video"};
+        String[] names = {Lang.t("Tất cả"), Lang.t("Ảnh"), Lang.t("Video")};
         for (int i = 0; i < names.length; i++) {
             int filter = i;
             tabs[i] = chip(names[i], v -> showTab(filter));
             filters.addView(tabs[i]);
         }
         filters.addView(new View(this), size(0, 0, 1));
-        TextView fresh = chip("Chưa gửi", v -> selectUnsent());
+        TextView fresh = chip(Lang.t("Chưa gửi"), v -> selectUnsent());
         fresh.setTextColor(getColor(R.color.accent));
         filters.addView(fresh);
-        selectAll = chip("Chọn hết", v -> {
+        selectAll = chip(Lang.t("Chọn hết"), v -> {
             gallery.toggleAll();
             updateSend();
         });
@@ -274,7 +276,7 @@ public class MainActivity extends Activity implements Node.Listener {
         emptyText.setGravity(Gravity.CENTER);
         emptyText.setPadding(0, 0, 0, dp(12));
         empty.addView(emptyText);
-        emptyButton = button("Cho phép truy cập", true, v -> requestAccess());
+        emptyButton = button(Lang.t("Cho phép truy cập"), true, v -> requestAccess());
         empty.addView(emptyButton, size(-2, dp(44), 0));
         content.addView(empty);
         root.addView(content, size(-1, 0, 1));
@@ -289,7 +291,7 @@ public class MainActivity extends Activity implements Node.Listener {
         status.setEllipsize(TextUtils.TruncateAt.END);
         status.setOnClickListener(v -> showHistory());
         statusRow.addView(status, size(0, -2, 1));
-        cancel = chip("Huỷ", v -> node.cancel());
+        cancel = chip(Lang.t("Huỷ"), v -> node.cancel());
         cancel.setTextColor(getColor(R.color.accent));
         cancel.setPadding(dp(12), 0, dp(4), 0);
         statusRow.addView(cancel);
@@ -297,15 +299,15 @@ public class MainActivity extends Activity implements Node.Listener {
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bottom.addView(bar, size(-1, -2, 0));
         LinearLayout actions = row();
-        actions.addView(button("File khác", false, v -> {
+        actions.addView(button(Lang.t("File khác"), false, v -> {
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             startActivityForResult(pick, 1);
         }), size(-2, dp(48), 0));
         LinearLayout.LayoutParams gap = size(-2, dp(48), 0);
         gap.setMarginStart(dp(8));
-        actions.addView(button("Văn bản", false, v -> composeText(null)), gap);
-        send = button("Gửi", true, v -> confirmSend());
+        actions.addView(button(Lang.t("Văn bản"), false, v -> composeText(null)), gap);
+        send = button(Lang.t("Gửi"), true, v -> confirmSend());
         LinearLayout.LayoutParams wide = size(0, dp(48), 1);
         wide.setMarginStart(dp(8));
         actions.addView(send, wide);
@@ -326,8 +328,8 @@ public class MainActivity extends Activity implements Node.Listener {
         pinView.setText(code.length() == 6 ? code.substring(0, 3) + " " + code.substring(3) : "");
         int minutes = prefs.getInt("interval", 0);
         for (int i = 0; i < INTERVALS.length; i++)
-            if (INTERVALS[i] == minutes) intervalView.setText("Tự đổi PIN: " + INTERVAL_NAMES[i] + " ▾");
-        backgroundView.setText("Nhận nền: " + (node.background() ? "Bật" : "Tắt") + " ▾");
+            if (INTERVALS[i] == minutes) intervalView.setText(Lang.t("Tự đổi PIN: ") + Lang.t(INTERVAL_NAMES[i]) + " ▾");
+        backgroundView.setText(Lang.t("Nhận nền: ") + (node.background() ? Lang.t("Bật") : Lang.t("Tắt")) + " ▾");
         status.setText(node.status);
         boolean busy = node.busy();
         cancel.setVisibility(busy ? View.VISIBLE : View.GONE);
@@ -362,16 +364,16 @@ public class MainActivity extends Activity implements Node.Listener {
             });
             item.setBackground(rounded(peer.ip.equals(current) ? R.color.soft : R.color.bg, 18));
             item.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle("Quên " + peer.name + "?")
-                        .setMessage("Hai máy sẽ phải nhập PIN lại.")
-                        .setPositiveButton("Quên", (d, w) -> {
+                new AlertDialog.Builder(this).setTitle(Lang.t("Quên ") + peer.name + "?")
+                        .setMessage(Lang.t("Hai máy sẽ phải nhập PIN lại."))
+                        .setPositiveButton(Lang.t("Quên"), (d, w) -> {
                             try {
                                 node.book.forget(peer.id);
                             } catch (IOException e) {
-                                node.say("Lỗi: " + e.getMessage());
+                                node.say(Lang.t("Lỗi: ") + e.getMessage());
                             }
                         })
-                        .setNegativeButton("Huỷ", null).show();
+                        .setNegativeButton(Lang.t("Huỷ"), null).show();
                 return true;
             });
             LinearLayout.LayoutParams space = size(-2, -2, 0);
@@ -389,26 +391,26 @@ public class MainActivity extends Activity implements Node.Listener {
 
     private void updateSend() {
         int count = pending.isEmpty() ? gallery.selection().size() : pending.size();
-        send.setText(count == 0 ? "Chọn ảnh" : "Gửi " + count + " file");
+        send.setText(count == 0 ? Lang.t("Chọn ảnh") : Lang.t("Gửi ") + count + Lang.t(" file"));
         send.setEnabled(count > 0);
         send.setAlpha(send.isEnabled() ? 1f : 0.5f);
-        selectAll.setText(gallery.allSelected() ? "Bỏ chọn" : "Chọn hết");
+        selectAll.setText(gallery.allSelected() ? Lang.t("Bỏ chọn") : Lang.t("Chọn hết"));
     }
 
     // ----- Hộp thoại -----
 
     private void showHistory() {
-        new AlertDialog.Builder(this).setTitle("Lịch sử")
-                .setMessage(node.history.isEmpty() ? "Chưa có gì" : String.join("\n\n", node.history))
-                .setPositiveButton("Đóng", null).show();
+        new AlertDialog.Builder(this).setTitle(Lang.t("Lịch sử"))
+                .setMessage(node.history.isEmpty() ? Lang.t("Chưa có gì") : String.join("\n\n", node.history))
+                .setPositiveButton(Lang.t("Đóng"), null).show();
     }
 
     private void chooseInterval() {
         int current = 0;
         for (int i = 0; i < INTERVALS.length; i++)
             if (INTERVALS[i] == prefs.getInt("interval", 0)) current = i;
-        new AlertDialog.Builder(this).setTitle("Tự đổi PIN")
-                .setSingleChoiceItems(INTERVAL_NAMES, current, (dialog, which) -> {
+        new AlertDialog.Builder(this).setTitle(Lang.t("Tự đổi PIN"))
+                .setSingleChoiceItems(Lang.all(INTERVAL_NAMES), current, (dialog, which) -> {
                     prefs.edit().putInt("interval", INTERVALS[which]).apply();
                     node.tick();
                     changed();
@@ -426,45 +428,59 @@ public class MainActivity extends Activity implements Node.Listener {
 
     private void showSettings() {
         String[] items = {
-                "Giao diện: " + THEMES[prefs.getInt("theme", 0)],
-                "Hỏi trước khi nhận: " + (prefs.getBoolean("ask", false) ? "Bật" : "Tắt"),
-                "Cho laptop duyệt ảnh: " + (prefs.getBoolean("browse", false) ? "Bật" : "Tắt"),
-                "Phiên bản " + version()};
-        new AlertDialog.Builder(this).setTitle("Cài đặt")
+                Lang.t("Giao diện: ") + Lang.t(THEMES[prefs.getInt("theme", 0)]),
+                Lang.t("Hỏi trước khi nhận: ") + (prefs.getBoolean("ask", false) ? Lang.t("Bật") : Lang.t("Tắt")),
+                Lang.t("Cho laptop duyệt ảnh: ") + (prefs.getBoolean("browse", false) ? Lang.t("Bật") : Lang.t("Tắt")),
+                "Ngôn ngữ / Language: " + (Lang.english ? "English" : "Tiếng Việt"),
+                Lang.t("Phiên bản ") + version()};
+        new AlertDialog.Builder(this).setTitle(Lang.t("Cài đặt"))
                 .setItems(items, (dialog, which) -> {
                     if (which == 0) chooseTheme();
                     else if (which == 1) {
                         boolean on = !prefs.getBoolean("ask", false);
                         prefs.edit().putBoolean("ask", on).apply();
-                        node.say(on ? "Từ giờ sẽ hỏi trước khi nhận" : "Nhận luôn, không hỏi");
+                        node.say(on ? Lang.t("Từ giờ sẽ hỏi trước khi nhận") : Lang.t("Nhận luôn, không hỏi"));
                         if (on && !notifyAllowed()) requestAccess();
                     } else if (which == 2) toggleBrowse();
+                    else if (which == 3) chooseLanguage();
                 })
-                .setPositiveButton("Đóng", null).show();
+                .setPositiveButton(Lang.t("Đóng"), null).show();
+    }
+
+    private void chooseLanguage() {
+        new AlertDialog.Builder(this).setTitle("Ngôn ngữ / Language")
+                .setSingleChoiceItems(new String[]{"Tiếng Việt", "English"}, Lang.english ? 1 : 0, (dialog, which) -> {
+                    dialog.dismiss();
+                    if ((which == 1) == Lang.english) return;
+                    prefs.edit().putBoolean("english", which == 1).apply();
+                    Lang.english = which == 1;
+                    node.status = "";
+                    recreate();
+                }).show();
     }
 
     private void toggleBrowse() {
         if (prefs.getBoolean("browse", false)) {
             prefs.edit().putBoolean("browse", false).apply();
-            node.say("Đã tắt cho laptop duyệt ảnh");
+            node.say(Lang.t("Đã tắt cho laptop duyệt ảnh"));
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Cho laptop duyệt ảnh?")
-                .setMessage("Máy đã ghép đôi sẽ xem và tải được toàn bộ ảnh, video trên điện thoại này "
-                        + "mà không cần bạn bấm gì. Hãy tắt khi không dùng.")
-                .setPositiveButton("Bật", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle(Lang.t("Cho laptop duyệt ảnh?"))
+                .setMessage(Lang.t("Máy đã ghép đôi sẽ xem và tải được toàn bộ ảnh, video trên điện thoại này ")
+                        + Lang.t("mà không cần bạn bấm gì. Hãy tắt khi không dùng."))
+                .setPositiveButton(Lang.t("Bật"), (d, w) -> {
                     prefs.edit().putBoolean("browse", true).apply();
                     if (access() != FULL) requestAccess();
-                    node.say("Laptop đã ghép đôi có thể duyệt ảnh");
+                    node.say(Lang.t("Laptop đã ghép đôi có thể duyệt ảnh"));
                 })
-                .setNegativeButton("Huỷ", null).show();
+                .setNegativeButton(Lang.t("Huỷ"), null).show();
     }
 
     @Override
     public void ask(String question, String yes, Consumer<Boolean> answer) {
         new AlertDialog.Builder(this).setMessage(question).setCancelable(false)
                 .setPositiveButton(yes, (d, w) -> answer.accept(true))
-                .setNegativeButton("Từ chối", (d, w) -> answer.accept(false))
+                .setNegativeButton(Lang.t("Từ chối"), (d, w) -> answer.accept(false))
                 .show();
     }
 
@@ -481,19 +497,19 @@ public class MainActivity extends Activity implements Node.Listener {
     private void confirmPairing(String target, String code) {
         if (target == null || code == null || !code.matches("\\d{6}")
                 || !target.matches("(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.)[0-9.]+")) {
-            node.say("Liên kết ghép đôi không hợp lệ");
+            node.say(Lang.t("Liên kết ghép đôi không hợp lệ"));
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Ghép đôi?")
-                .setMessage("Ghép đôi với máy tại " + target + ". Sau đó hai máy gửi file cho nhau không cần PIN.\n\n"
-                        + "Chỉ đồng ý nếu bạn vừa quét mã trên máy của mình.")
-                .setPositiveButton("Ghép đôi", (d, w) -> node.pair(target, Integer.parseInt(code)))
-                .setNegativeButton("Huỷ", null).show();
+        new AlertDialog.Builder(this).setTitle(Lang.t("Ghép đôi?"))
+                .setMessage(Lang.t("Ghép đôi với máy tại ") + target + Lang.t(". Sau đó hai máy gửi file cho nhau không cần PIN.\n\n")
+                        + Lang.t("Chỉ đồng ý nếu bạn vừa quét mã trên máy của mình."))
+                .setPositiveButton(Lang.t("Ghép đôi"), (d, w) -> node.pair(target, Integer.parseInt(code)))
+                .setNegativeButton(Lang.t("Huỷ"), null).show();
     }
 
     private void chooseTheme() {
-        new AlertDialog.Builder(this).setTitle("Giao diện")
-                .setSingleChoiceItems(THEMES, prefs.getInt("theme", 0), (dialog, which) -> {
+        new AlertDialog.Builder(this).setTitle(Lang.t("Giao diện"))
+                .setSingleChoiceItems(Lang.all(THEMES), prefs.getInt("theme", 0), (dialog, which) -> {
                     dialog.dismiss();
                     if (which == prefs.getInt("theme", 0)) return;
                     prefs.edit().putInt("theme", which).apply();
@@ -503,10 +519,10 @@ public class MainActivity extends Activity implements Node.Listener {
 
     private void toggleBackground() {
         boolean on = !node.background();
-        new AlertDialog.Builder(this).setTitle(on ? "Bật nhận nền?" : "Tắt nhận nền?")
-                .setMessage(on ? "App nhận được file cả khi không mở, kèm một thông báo thường trực."
-                        : "App chỉ nhận file khi đang mở.")
-                .setPositiveButton(on ? "Bật" : "Tắt", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle(on ? Lang.t("Bật nhận nền?") : Lang.t("Tắt nhận nền?"))
+                .setMessage(on ? Lang.t("App nhận được file cả khi không mở, kèm một thông báo thường trực.")
+                        : Lang.t("App chỉ nhận file khi đang mở."))
+                .setPositiveButton(on ? Lang.t("Bật") : Lang.t("Tắt"), (d, w) -> {
                     prefs.edit().putBoolean("background", on).apply();
                     if (on) {
                         startNode();
@@ -514,7 +530,7 @@ public class MainActivity extends Activity implements Node.Listener {
                     } else stopService(new Intent(this, ReceiveService.class));
                     changed();
                 })
-                .setNegativeButton("Huỷ", null).show();
+                .setNegativeButton(Lang.t("Huỷ"), null).show();
     }
 
     /** Gõ hoặc dán văn bản, đường link để gửi sang clipboard máy kia. */
@@ -523,23 +539,23 @@ public class MainActivity extends Activity implements Node.Listener {
         field.setMinLines(3);
         field.setGravity(Gravity.TOP);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        field.setHint("Nội dung sẽ vào clipboard máy nhận");
+        field.setHint(Lang.t("Nội dung sẽ vào clipboard máy nhận"));
         if (initial != null) field.setText(initial);
         else {
             ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
             if (clip != null && clip.getItemCount() > 0 && clip.getItemAt(0).getText() != null)
                 field.setText(clip.getItemAt(0).getText());
         }
-        new AlertDialog.Builder(this).setTitle("Gửi văn bản").setView(field)
-                .setPositiveButton("Gửi", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle(Lang.t("Gửi văn bản")).setView(field)
+                .setPositiveButton(Lang.t("Gửi"), (d, w) -> {
                     Node.Outgoing item = new Node.Outgoing();
                     item.text = field.getText().toString();
                     if (item.text.isEmpty()) return;
-                    if (item.text.length() > Proto.MAX_TEXT / 3) node.say("Văn bản quá dài");
+                    if (item.text.length() > Proto.MAX_TEXT / 3) node.say(Lang.t("Văn bản quá dài"));
                     else send(Collections.singletonList(item), () -> {
                     });
                 })
-                .setNegativeButton("Huỷ", null).show();
+                .setNegativeButton(Lang.t("Huỷ"), null).show();
     }
 
     /** Gửi tới máy đang chọn. */
@@ -547,7 +563,7 @@ public class MainActivity extends Activity implements Node.Listener {
         String target = host.getText().toString().trim();
         String code = peerPin.getText().toString().trim();
         if (target.isEmpty() || !code.matches("\\d{0,9}")) {
-            node.say("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận");
+            node.say(Lang.t("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận"));
             return;
         }
         prefs.edit().putString("host", target).apply();
@@ -562,12 +578,12 @@ public class MainActivity extends Activity implements Node.Listener {
             pending.clear();
             int count = gallery.selectUnsent(node.sentTo(peer.id));
             updateSend();
-            node.say(count == 0 ? "Không còn ảnh nào chưa gửi tới " + peer.name
-                    : "Đã chọn " + count + " mục chưa gửi tới " + peer.name);
+            node.say(count == 0 ? Lang.t("Không còn ảnh nào chưa gửi tới ") + peer.name
+                    : Lang.t("Đã chọn ") + count + Lang.t(" mục chưa gửi tới ") + peer.name);
             if (count > 0) confirmSend();
             return;
         }
-        node.say("Chọn một thiết bị đã lưu trước (gửi lần đầu bằng PIN để lưu)");
+        node.say(Lang.t("Chọn một thiết bị đã lưu trước (gửi lần đầu bằng PIN để lưu)"));
     }
 
     /** Luôn hỏi lại trước khi gửi. */
@@ -592,20 +608,20 @@ public class MainActivity extends Activity implements Node.Listener {
         if (items.isEmpty()) return;
         String target = host.getText().toString().trim();
         if (target.isEmpty()) {
-            node.say("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận");
+            node.say(Lang.t("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận"));
             return;
         }
         String total = bytes > 0 ? " (" + android.text.format.Formatter.formatFileSize(this, bytes) + ")" : "";
         new AlertDialog.Builder(this)
-                .setTitle("Gửi " + items.size() + " file" + total + "?")
-                .setMessage("Máy nhận: " + target)
-                .setPositiveButton("Gửi", (d, w) -> send(items, () -> {
+                .setTitle(Lang.t("Gửi ") + items.size() + Lang.t(" file") + total + "?")
+                .setMessage(Lang.t("Máy nhận: ") + target)
+                .setPositiveButton(Lang.t("Gửi"), (d, w) -> send(items, () -> {
                     // Chỉ bỏ chọn khi đã gửi xong; lỗi thì giữ để bấm Gửi lại
                     pending.removeAll(uris);
                     gallery.clearSelection();
                     updateSend();
                 }))
-                .setNegativeButton("Huỷ", (d, w) -> {
+                .setNegativeButton(Lang.t("Huỷ"), (d, w) -> {
                     pending.clear();
                     updateSend();
                 })
@@ -621,7 +637,7 @@ public class MainActivity extends Activity implements Node.Listener {
         node.setListener(this);
         List<String> addresses = new ArrayList<>();
         for (InterfaceAddress a : Node.localAddresses()) addresses.add(a.getAddress().getHostAddress());
-        info.setText("MÁY NÀY  •  " + String.join(" / ", addresses));
+        info.setText(Lang.t("MÁY NÀY  •  ") + String.join(" / ", addresses));
         node.tick();
         changed();
         loadGallery();
@@ -763,7 +779,7 @@ public class MainActivity extends Activity implements Node.Listener {
                     if (load == loads) showGallery(items, access);
                 });
             } catch (Exception e) {
-                node.say("Lỗi đọc thư viện: " + e.getMessage());
+                node.say(Lang.t("Lỗi đọc thư viện: ") + e.getMessage());
             }
         }).start();
     }
@@ -772,11 +788,11 @@ public class MainActivity extends Activity implements Node.Listener {
         gallery.setItems(items);
         empty.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
         emptyText.setText(access == NONE
-                ? "Cho phép LanShare xem ảnh và video để hiện thư viện tại đây.\nKhông có gì được gửi khi bạn chưa bấm Gửi."
-                : "Chưa có ảnh hay video nào");
+                ? Lang.t("Cho phép LanShare xem ảnh và video để hiện thư viện tại đây.\nKhông có gì được gửi khi bạn chưa bấm Gửi.")
+                : Lang.t("Chưa có ảnh hay video nào"));
         emptyButton.setVisibility(access == FULL ? View.GONE : View.VISIBLE);
         if (access == PARTIAL && !items.isEmpty() && !node.busy())
-            status.setText("Đang chỉ thấy một phần thư viện. Cấp quyền đầy đủ trong Cài đặt > Ứng dụng > LanShare.");
+            status.setText(Lang.t("Đang chỉ thấy một phần thư viện. Cấp quyền đầy đủ trong Cài đặt > Ứng dụng > LanShare."));
         updateSend();
     }
 }

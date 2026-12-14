@@ -24,9 +24,9 @@ static class ApproveBox
             form.ClientSize = new Size(420, 150);
             var label = new Label { Text = question, AutoEllipsis = true };
             label.SetBounds(16, 16, 388, 72);
-            var yes = new Button { Text = "Nhận", DialogResult = DialogResult.Yes, Tag = "fill", FlatStyle = FlatStyle.Flat };
+            var yes = new Button { Text = L.T("Nhận"), DialogResult = DialogResult.Yes, Tag = "fill", FlatStyle = FlatStyle.Flat };
             yes.SetBounds(196, 104, 100, 32);
-            var no = new Button { Text = "Từ chối", DialogResult = DialogResult.No, FlatStyle = FlatStyle.Flat };
+            var no = new Button { Text = L.T("Từ chối"), DialogResult = DialogResult.No, FlatStyle = FlatStyle.Flat };
             no.SetBounds(304, 104, 100, 32);
             form.Controls.AddRange(new Control[] { label, yes, no });
             form.CancelButton = no; // không đặt nút mặc định để khỏi bấm nhầm Enter là nhận
@@ -35,7 +35,7 @@ static class ApproveBox
             var timer = new Timer { Interval = 1000 };
             timer.Tick += delegate
             {
-                no.Text = "Từ chối (" + (--left) + ")";
+                no.Text = L.T("Từ chối (") + (--left) + ")";
                 if (left <= 0) form.DialogResult = DialogResult.No;
             };
             form.Load += delegate { Theme.Apply(form); timer.Start(); };

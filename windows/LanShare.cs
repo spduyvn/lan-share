@@ -12,16 +12,18 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.2.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.1";
+    public const string Version = "6.2";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool RegisterHotKey(IntPtr window, int id, int modifiers, int key);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool UnregisterHotKey(IntPtr window, int id);
 
     static readonly string Data = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LanShare");
@@ -60,6 +62,8 @@ class LanShare : Form
     PasteBox pasteBox;
     PairBox pairBox;
     BrowseForm browse;
+    readonly List<string> queued = new List<string>();
+    readonly System.Windows.Forms.Timer gather = new System.Windows.Forms.Timer { Interval = 800 };
     readonly Dictionary<string, bool> approved = new Dictionary<string, bool>();
     readonly object asking = new object();
     FileSystemWatcher watcher;
@@ -103,7 +107,7 @@ class LanShare : Form
                 Instance.Ask("show");
                 return;
             }
-            if (MessageBox.Show("Một bản LanShare khác đang chạy:\n" + running + "\n\nThoát bản đó và mở bản này?",
+            if (MessageBox.Show(L.T("Một bản LanShare khác đang chạy:\n") + running + L.T("\n\nThoát bản đó và mở bản này?"),
                     "LanShare", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Instance.Ask("quit");
             if (!Instance.Wait()) return;
@@ -138,27 +142,27 @@ class LanShare : Form
         // ----- Bên phải: file đã nhận -----
         var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 0, 12, 12) };
         var top = new Panel { Dock = DockStyle.Top, Size = new Size(604, 92) };
-        Put(top, Caption("FILE ĐÃ NHẬN"), 0, 14, 200, 20);
+        Put(top, Caption(L.T("FILE ĐÃ NHẬN")), 0, 14, 200, 20);
         folderLabel.AutoEllipsis = true;
         folderLabel.Tag = "sub";
         Put(top, folderLabel, 0, 34, 604, 20);
         folderLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        var change = Flat("Chọn thư mục lưu...", false);
-        var open = Flat("Mở thư mục", false);
-        var view = Flat("Xem dạng danh sách", false);
+        var change = Flat(L.T("Chọn thư mục lưu..."), false);
+        var open = Flat(L.T("Mở thư mục"), false);
+        var view = Flat(L.T("Xem dạng danh sách"), false);
         Put(top, change, 0, 56, 160, 30);
         Put(top, open, 168, 56, 110, 30);
         Put(top, view, 286, 56, 160, 30);
-        var browsePhone = Flat("Duyệt điện thoại", false);
+        var browsePhone = Flat(L.T("Duyệt điện thoại"), false);
         Put(top, browsePhone, 454, 56, 140, 30);
 
         files.Dock = DockStyle.Fill;
         files.BorderStyle = BorderStyle.None;
         files.LargeImageList = thumbs;
-        files.Columns.Add("Tên", 320);
-        files.Columns.Add("Dung lượng", 100, HorizontalAlignment.Right);
-        files.Columns.Add("Ngày nhận", 140);
-        emptyLabel.Text = "Chưa có file nào.\nFile nhận từ điện thoại sẽ hiện ở đây.";
+        files.Columns.Add(L.T("Tên"), 320);
+        files.Columns.Add(L.T("Dung lượng"), 100, HorizontalAlignment.Right);
+        files.Columns.Add(L.T("Ngày nhận"), 140);
+        emptyLabel.Text = L.T("Chưa có file nào.\nFile nhận từ điện thoại sẽ hiện ở đây.");
         emptyLabel.TextAlign = ContentAlignment.MiddleCenter;
         emptyLabel.Tag = "empty";
         emptyLabel.Dock = DockStyle.Fill;
@@ -173,48 +177,48 @@ class LanShare : Form
         Put(left, new Label { Text = "LanShare", Font = new Font("Segoe UI", 16, FontStyle.Bold) }, 60, 16, 130, 34);
         Put(left, Hint("v" + Version), 192, 27, 60, 20);
 
-        Put(left, Caption("MÁY NÀY"), 16, 66, 200, 20);
+        Put(left, Caption(L.T("MÁY NÀY")), 16, 66, 200, 20);
         var addresses = string.Join(" / ", LocalAddresses().Select(a => a.Address.ToString()).ToArray());
         Put(left, new Label { Text = addresses }, 16, 88, 280, 20);
-        Put(left, Hint("PIN nhận file"), 16, 112, 200, 18);
+        Put(left, Hint(L.T("PIN nhận file")), 16, 112, 200, 18);
         pinLabel.Font = new Font("Segoe UI", 24, FontStyle.Bold);
         pinLabel.Tag = "accent";
         Put(left, pinLabel, 12, 130, 190, 46);
-        var pair = Flat("Mã QR", false);
+        var pair = Flat(L.T("Mã QR"), false);
         Put(left, pair, 208, 104, 88, 30);
-        var newPin = Flat("Đổi PIN", false);
+        var newPin = Flat(L.T("Đổi PIN"), false);
         Put(left, newPin, 208, 138, 88, 30);
-        Put(left, Hint("Tự đổi PIN"), 16, 185, 100, 22);
+        Put(left, Hint(L.T("Tự đổi PIN")), 16, 185, 100, 22);
         rotate.DropDownStyle = ComboBoxStyle.DropDownList;
         rotate.FlatStyle = FlatStyle.Flat;
-        rotate.Items.AddRange(IntervalNames);
+        rotate.Items.AddRange(IntervalNames.Select(n => L.T(n)).ToArray());
         rotate.SelectedIndex = Math.Max(0, Array.IndexOf(Intervals, interval));
         Put(left, rotate, 120, 181, 176, 26);
 
         Put(left, new Label { Tag = "line" }, 16, 220, 280, 1);
-        Put(left, Caption("GỬI ĐẾN"), 16, 232, 200, 20);
+        Put(left, Caption(L.T("GỬI ĐẾN")), 16, 232, 200, 20);
         saved.DropDownStyle = ComboBoxStyle.DropDownList;
         saved.FlatStyle = FlatStyle.Flat;
         Put(left, saved, 16, 255, 216, 26);
-        var forget = Flat("Quên", false);
+        var forget = Flat(L.T("Quên"), false);
         Put(left, forget, 238, 254, 58, 28);
-        Put(left, Hint("IP máy nhận"), 16, 292, 100, 22);
+        Put(left, Hint(L.T("IP máy nhận")), 16, 292, 100, 22);
         Put(left, host, 120, 289, 112, 26);
-        var find = Flat("Tìm", false);
+        var find = Flat(L.T("Tìm"), false);
         Put(left, find, 238, 288, 58, 28);
-        Put(left, Hint("PIN (lần đầu)"), 16, 326, 100, 22);
+        Put(left, Hint(L.T("PIN (lần đầu)")), 16, 326, 100, 22);
         Put(left, peerPin, 120, 323, 176, 26);
-        var send = Flat("Chọn file để gửi", true);
+        var send = Flat(L.T("Chọn file để gửi"), true);
         Put(left, send, 16, 358, 280, 38);
-        var sendFolder = Flat("Gửi thư mục", false);
-        var sendClipboard = Flat("Dán để gửi", false);
+        var sendFolder = Flat(L.T("Gửi thư mục"), false);
+        var sendClipboard = Flat(L.T("Dán để gửi"), false);
         Put(left, sendFolder, 16, 402, 136, 30);
         Put(left, sendClipboard, 160, 402, 136, 30);
         status.Tag = "sub";
         status.AutoEllipsis = true;
-        status.Text = "Kéo thả file hoặc thư mục vào đây";
+        status.Text = L.T("Kéo thả file hoặc thư mục vào đây");
         Put(left, status, 16, 444, 220, 20);
-        cancel = Flat("Huỷ", false);
+        cancel = Flat(L.T("Huỷ"), false);
         cancel.Visible = false;
         Put(left, cancel, 240, 440, 56, 28);
         Put(left, bar, 16, 472, 280, 8);
@@ -224,12 +228,12 @@ class LanShare : Form
         log.IntegralHeight = false;
         Put(left, log, 16, 486, 280, 76);
         log.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
-        firewall = Flat("Tường lửa đang chặn - bấm để mở", false);
+        firewall = Flat(L.T("Tường lửa đang chặn - bấm để mở"), false);
         firewall.Tag = "danger";
         firewall.Visible = false;
         Put(left, firewall, 16, 572, 280, 34);
         firewall.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
-        var setup = Flat("Cài đặt...", false);
+        var setup = Flat(L.T("Cài đặt..."), false);
         Put(left, setup, 16, 614, 132, 32);
         setup.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         themeBox.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -262,22 +266,22 @@ class LanShare : Form
         thumbs.ColorDepth = ColorDepth.Depth32Bit;
         thumbs.ImageSize = new Size((int)(96 * scale), (int)(96 * scale));
 
-        menu.Items.Add("Mở", null, delegate { OpenSelected(); });
-        menu.Items.Add("Hiện trong thư mục", null, delegate
+        menu.Items.Add(L.T("Mở"), null, delegate { OpenSelected(); });
+        menu.Items.Add(L.T("Hiện trong thư mục"), null, delegate
         {
             if (files.SelectedItems.Count > 0)
                 Process.Start("explorer.exe", "/select,\"" + (string)files.SelectedItems[0].Tag + "\"");
         });
-        menu.Items.Add("Gửi sang máy kia", null, delegate
+        menu.Items.Add(L.T("Gửi tới điện thoại"), null, delegate
         {
             SendPaths(files.SelectedItems.Cast<ListViewItem>().Select(i => (string)i.Tag).ToArray());
         });
         files.ContextMenuStrip = menu;
         files.ItemActivate += delegate { OpenSelected(); };
 
-        trayMenu.Items.Add("Mở LanShare", null, delegate { ShowWindow(); });
-        trayMenu.Items.Add("Dán để gửi", null, delegate { ShowWindow(); OpenPasteBox(); });
-        trayMenu.Items.Add("Thoát", null, delegate { Quit(); });
+        trayMenu.Items.Add(L.T("Mở LanShare"), null, delegate { ShowWindow(); });
+        trayMenu.Items.Add(L.T("Dán để gửi"), null, delegate { ShowWindow(); OpenPasteBox(); });
+        trayMenu.Items.Add(L.T("Thoát"), null, delegate { Quit(); });
         notify.Icon = Icon;
         notify.Text = "LanShare";
         notify.ContextMenuStrip = trayMenu;
@@ -304,7 +308,7 @@ class LanShare : Form
             notify.Dispose();
         };
 
-        newPin.Click += delegate { ChangePin("Đã đổi PIN"); };
+        newPin.Click += delegate { ChangePin(L.T("Đã đổi PIN")); };
         rotate.SelectedIndexChanged += delegate { interval = Intervals[rotate.SelectedIndex]; SaveConfig(); };
         find.Click += delegate { Run(Discover); };
         saved.SelectionChangeCommitted += delegate
@@ -317,7 +321,7 @@ class LanShare : Form
         forget.Click += delegate
         {
             var peer = saved.SelectedItem as Peer;
-            if (peer != null && MessageBox.Show(this, "Quên " + peer.Name + "?\nHai máy sẽ phải nhập PIN lại.", "LanShare",
+            if (peer != null && MessageBox.Show(this, L.T("Quên ") + peer.Name + L.T("?\nHai máy sẽ phải nhập PIN lại."), "LanShare",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                 book.Forget(peer.Id);
         };
@@ -330,7 +334,7 @@ class LanShare : Form
         };
         sendFolder.Click += delegate
         {
-            using (var dialog = new FolderBrowserDialog { Description = "Chọn thư mục để gửi", ShowNewFolderButton = false })
+            using (var dialog = new FolderBrowserDialog { Description = L.T("Chọn thư mục để gửi"), ShowNewFolderButton = false })
                 if (dialog.ShowDialog(this) == DialogResult.OK) SendPaths(new[] { dialog.SelectedPath });
         };
         sendClipboard.Click += delegate { OpenPasteBox(); };
@@ -340,7 +344,7 @@ class LanShare : Form
         view.Click += delegate
         {
             files.View = files.View == View.LargeIcon ? View.Details : View.LargeIcon;
-            view.Text = files.View == View.LargeIcon ? "Xem dạng danh sách" : "Xem dạng lưới";
+            view.Text = files.View == View.LargeIcon ? L.T("Xem dạng danh sách") : L.T("Xem dạng lưới");
             if (files.View == View.Details) files.Columns[2].Width = -2; // lấp hết chiều ngang
         };
         setup.Click += delegate { RunSetup(); };
@@ -348,8 +352,8 @@ class LanShare : Form
         browsePhone.Click += delegate { ShowBrowse(); };
         firewall.Click += delegate
         {
-            if (Setup.AllowFirewall(Application.ExecutablePath)) Say("Đã mở tường lửa cho LanShare");
-            else Say("Chưa mở được tường lửa");
+            if (Setup.AllowFirewall(Application.ExecutablePath)) Say(L.T("Đã mở tường lửa cho LanShare"));
+            else Say(L.T("Chưa mở được tường lửa"));
             Run(CheckFirewall);
         };
 
@@ -357,6 +361,14 @@ class LanShare : Form
         DropTarget(this);
 
         refresh.Tick += delegate { refresh.Stop(); ShowFiles(); };
+        gather.Tick += delegate
+        {
+            gather.Stop();
+            var batch = queued.Distinct().ToArray();
+            queued.Clear();
+            ShowWindow();
+            SendPaths(batch);
+        };
         clock.Tick += delegate { RotateIfDue(); };
         Shown += delegate { Start(); };
         FormClosing += (s, e) =>
@@ -367,7 +379,7 @@ class LanShare : Form
             {
                 e.Cancel = true;
                 Hide();
-                if (!toldTray) notify.ShowBalloonTip(3000, "LanShare vẫn đang chạy", "Bấm đúp biểu tượng ở khay để mở lại.", ToolTipIcon.Info);
+                if (!toldTray) notify.ShowBalloonTip(3000, L.T("LanShare vẫn đang chạy"), L.T("Bấm đúp biểu tượng ở khay để mở lại."), ToolTipIcon.Info);
                 toldTray = true;
             }
         };
@@ -399,11 +411,10 @@ class LanShare : Form
         Run(AnswerDiscovery);
         Run(CheckFirewall);
         Instance.Serve(Command);
-        // Ctrl+Alt+V: gửi clipboard tới máy đang chọn
-        if (!RegisterHotKey(Handle, HotkeyId, 0x0001 | 0x0002 | 0x4000, (int)Keys.V))
-            Say("Ctrl+Alt+V đang bị phần mềm khác dùng");
+        RegisterShortcut();
+        Run(AddContextMenu);
         Run(DropOldParts);
-        if (startFiles.Length > 0) SendPaths(startFiles);
+        if (startFiles.Length > 0) Queue(startFiles);
     }
 
     // Lệnh từ bản LanShare mở sau (ví dụ menu chuột phải > Send to)
@@ -414,7 +425,7 @@ class LanShare : Form
         else if (lines[0] == "send")
         {
             var paths = lines.Skip(1).ToArray();
-            Ui(() => { ShowWindow(); SendPaths(paths); });
+            Ui(() => Queue(paths));
         }
         return Application.ExecutablePath;
     }
@@ -449,7 +460,7 @@ class LanShare : Form
 
     static Button Flat(string text, bool filled)
     {
-        var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
+        var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, UseMnemonic = false };
         button.FlatAppearance.BorderSize = 0;
         if (filled) button.Tag = "fill";
         if (filled) button.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
@@ -536,13 +547,13 @@ class LanShare : Form
     {
         // Không đổi giữa chừng một loạt file đang nhận
         if (Due() && receiving == 0 && DateTime.UtcNow - lastReceive > TimeSpan.FromMinutes(1))
-            ChangePin("PIN đã tự đổi");
+            ChangePin(L.T("PIN đã tự đổi"));
     }
 
     void ShowPeers()
     {
         saved.Items.Clear();
-        saved.Items.Add("Thiết bị mới...");
+        saved.Items.Add(L.T("Thiết bị mới..."));
         saved.SelectedIndex = 0;
         foreach (var peer in book.All())
         {
@@ -557,7 +568,7 @@ class LanShare : Form
     {
         using (var dialog = new FolderBrowserDialog
         {
-            Description = "Chọn nơi lưu file nhận được (bấm \"Make New Folder\" để tạo thư mục mới)",
+            Description = L.T("Chọn nơi lưu file nhận được (bấm \"Make New Folder\" để tạo thư mục mới)"),
             ShowNewFolderButton = true,
             SelectedPath = Directory.Exists(inbox) ? inbox : ""
         })
@@ -585,7 +596,7 @@ class LanShare : Form
             watcher.Renamed += delegate { refresh.Stop(); refresh.Start(); };
             watcher.EnableRaisingEvents = true;
         }
-        catch (Exception e) { Say("Không mở được thư mục lưu: " + e.Message); }
+        catch (Exception e) { Say(L.T("Không mở được thư mục lưu: ") + e.Message); }
     }
 
     void ShowFiles()
@@ -608,7 +619,7 @@ class LanShare : Form
         {
             var file = entry as FileInfo;
             var item = new ListViewItem(entry.Name, 0) { Tag = entry.FullName };
-            item.SubItems.Add(file == null ? "Thư mục" : Readable(file.Length));
+            item.SubItems.Add(file == null ? L.T("Thư mục") : Readable(file.Length));
             item.SubItems.Add(entry.CreationTime.ToString("dd/MM/yyyy HH:mm"));
             files.Items.Add(item);
         }
@@ -652,11 +663,11 @@ class LanShare : Form
         // File do máy khác gửi tới: hỏi trước khi chạy chương trình
         var risky = new[] { ".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".ps1", ".vbs", ".js", ".hta", ".jar", ".reg", ".lnk" };
         if (File.Exists(path) && risky.Contains(Path.GetExtension(path).ToLowerInvariant())
-            && MessageBox.Show(this, "Đây là file chạy được. Chỉ mở nếu bạn chắc chắn nó an toàn.\n\nVẫn mở?",
+            && MessageBox.Show(this, L.T("Đây là file chạy được. Chỉ mở nếu bạn chắc chắn nó an toàn.\n\nVẫn mở?"),
                 "LanShare", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             return;
         try { Process.Start(path); }
-        catch (Exception e) { Say("Không mở được: " + e.Message); }
+        catch (Exception e) { Say(L.T("Không mở được: ") + e.Message); }
     }
 
     // ----- Cài đặt và tường lửa -----
@@ -664,7 +675,16 @@ class LanShare : Form
     void RunSetup()
     {
         SaveConfig();
+        UnregisterHotKey(Handle, HotkeyId); // để ô chọn phím bắt được cả tổ hợp đang dùng
         var installed = Setup.Show(this);
+        RegisterShortcut();
+        if (Setup.LanguageChanged && installed == null && Setup.Action == null)
+        {
+            // Mở lại để đổi chữ trên mọi màn hình
+            Process.Start(Application.ExecutablePath, "--wait " + Process.GetCurrentProcess().Id);
+            Quit();
+            return;
+        }
         if (Setup.Action == "update") { SendUpdate(); return; }
         if (Setup.Action == "uninstall")
         {
@@ -706,7 +726,7 @@ class LanShare : Form
     {
         var items = Collect(paths);
         if (items == null) return;
-        if (items.Count == 0) Say("Không có file nào để gửi (thư mục trống?)");
+        if (items.Count == 0) Say(L.T("Không có file nào để gửi (thư mục trống?)"));
         else Send(items, null);
     }
 
@@ -735,8 +755,32 @@ class LanShare : Form
                 }
             }
         }
-        catch (Exception e) { Say("Không đọc được: " + e.Message); return null; }
+        catch (Exception e) { Say(L.T("Không đọc được: ") + e.Message); return null; }
         return items;
+    }
+
+    void RegisterShortcut()
+    {
+        int modifiers;
+        Keys key;
+        Setup.GetHotkey(out modifiers, out key);
+        if (key != Keys.None && !RegisterHotKey(Handle, HotkeyId, modifiers | 0x4000, (int)key))
+            Say(Setup.HotkeyText + L.T(" đang bị phần mềm khác dùng"));
+    }
+
+    // Tự thêm mục chuột phải trỏ tới bản đang chạy, trừ khi người dùng đã tắt
+    void AddContextMenu()
+    {
+        try { if (Setup.ContextMenu) Setup.SetContextMenu(true, Application.ExecutablePath); }
+        catch (Exception e) { Say(L.T("Menu chuột phải") + ": " + e.Message); }
+    }
+
+    // Explorer chạy app một lần cho mỗi file được chọn: gom lại thành một đợt gửi
+    void Queue(IEnumerable<string> paths)
+    {
+        queued.AddRange(paths);
+        gather.Stop();
+        gather.Start();
     }
 
     // Phím tắt và menu ở khay: gửi ngay những gì đang có trong clipboard
@@ -748,7 +792,7 @@ class LanShare : Form
             else if (Clipboard.ContainsText())
             {
                 var bytes = Encoding.UTF8.GetBytes(Clipboard.GetText());
-                if (bytes.Length > Proto.MaxText) Balloon("Không gửi được", "Văn bản quá dài (tối đa 1 MB)");
+                if (bytes.Length > Proto.MaxText) Balloon(L.T("Không gửi được"), L.T("Văn bản quá dài (tối đa 1 MB)"));
                 else Send(new List<Outgoing> { new Outgoing { Name = "", Text = bytes, Size = bytes.Length } }, null);
             }
             else if (Clipboard.ContainsImage())
@@ -759,9 +803,9 @@ class LanShare : Form
                 using (var image = Clipboard.GetImage()) image.Save(file, System.Drawing.Imaging.ImageFormat.Png);
                 SendPaths(new[] { file });
             }
-            else Balloon("Không có gì để gửi", "Clipboard đang trống");
+            else Balloon(L.T("Không có gì để gửi"), L.T("Clipboard đang trống"));
         }
-        catch (Exception e) { Say("Không đọc được clipboard: " + e.Message); }
+        catch (Exception e) { Say(L.T("Không đọc được clipboard: ") + e.Message); }
     }
 
     protected override void WndProc(ref Message message)
@@ -777,7 +821,7 @@ class LanShare : Form
         Directory.CreateDirectory(Path.GetDirectoryName(file));
         using (var resource = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("LanShare.apk"))
         {
-            if (resource == null) { Say("Bản này không kèm APK"); return; }
+            if (resource == null) { Say(L.T("Bản này không kèm APK")); return; }
             using (var output = File.Create(file)) resource.CopyTo(output);
         }
         SendPaths(new[] { file });
@@ -786,7 +830,7 @@ class LanShare : Form
     void ShowPairing()
     {
         var address = LocalAddresses().Select(a => a.Address.ToString()).FirstOrDefault();
-        if (address == null) { Say("Máy chưa vào mạng"); return; }
+        if (address == null) { Say(L.T("Máy chưa vào mạng")); return; }
         using (pairBox = new PairBox(Icon, address, () => pin)) pairBox.ShowDialog(this);
         pairBox = null;
     }
@@ -797,7 +841,7 @@ class LanShare : Form
         var peer = saved.SelectedItem as Peer;
         if (target.Length == 0 || peer == null)
         {
-            Say("Chọn điện thoại đã lưu trong danh sách trước");
+            Say(L.T("Chọn điện thoại đã lưu trong danh sách trước"));
             return;
         }
         if (browse != null && !browse.IsDisposed) browse.Close();
@@ -824,14 +868,14 @@ class LanShare : Form
         }
         var peer = saved.SelectedItem as Peer;
         var target = host.Text.Trim();
-        pasteBox.Open(this, target.Length == 0 ? "Chưa chọn máy nhận" : "Gửi đến: " + (peer != null ? peer.Name + " (" + target + ")" : target));
+        pasteBox.Open(this, target.Length == 0 ? L.T("Chưa chọn máy nhận") : L.T("Gửi đến: ") + (peer != null ? peer.Name + " (" + target + ")" : target));
     }
 
     void SendPasted()
     {
         if (host.Text.Trim().Length == 0)
         {
-            pasteBox.Warn("Chọn máy nhận ở cửa sổ chính trước");
+            pasteBox.Warn(L.T("Chọn máy nhận ở cửa sổ chính trước"));
             return;
         }
         var items = Collect(pasteBox.Paths);
@@ -839,12 +883,12 @@ class LanShare : Form
         if (pasteBox.Message.Length > 0)
         {
             var bytes = Encoding.UTF8.GetBytes(pasteBox.Message);
-            if (bytes.Length > Proto.MaxText) { pasteBox.Warn("Văn bản quá dài (tối đa 1 MB)"); return; }
+            if (bytes.Length > Proto.MaxText) { pasteBox.Warn(L.T("Văn bản quá dài (tối đa 1 MB)")); return; }
             items.Add(new Outgoing { Name = "", Text = bytes, Size = bytes.Length });
         }
         if (items.Count == 0)
         {
-            pasteBox.Warn("Chưa có gì để gửi");
+            pasteBox.Warn(L.T("Chưa có gì để gửi"));
             return;
         }
         pasteBox.Hide();
@@ -860,7 +904,7 @@ class LanShare : Form
         if (target.Length == 0 || (typed.Length > 0 && !int.TryParse(typed, out code)))
         {
             ShowWindow();
-            Say("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận");
+            Say(L.T("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận"));
             return;
         }
         SaveConfig();
@@ -869,7 +913,7 @@ class LanShare : Form
         {
             lock (sending) // gửi lần lượt từng đợt
             {
-                Track(job, "Gửi");
+                Track(job, L.T("Gửi"));
                 int done = 0;
                 try
                 {
@@ -880,14 +924,14 @@ class LanShare : Form
                         done++;
                         Ui(() => peerPin.Text = ""); // đã ghép đôi, không cần PIN nữa
                     }
-                    Say(done > 1 ? "Đã gửi " + done + " mục" : items[0].Text != null ? "Đã gửi văn bản" : "Đã gửi " + items[0].Name);
+                    Say(done > 1 ? L.T("Đã gửi ") + done + L.T(" mục") : items[0].Text != null ? L.T("Đã gửi văn bản") : L.T("Đã gửi ") + items[0].Name);
                     if (sent != null) Ui(sent);
-                    Balloon("Đã gửi", done > 1 ? done + " mục" : items[0].Text != null ? "Văn bản" : items[0].Name);
+                    Balloon(L.T("Đã gửi"), done > 1 ? done + L.T(" mục") : items[0].Text != null ? L.T("Văn bản") : items[0].Name);
                 }
                 catch (Exception e)
                 {
-                    Say(job.Cancelled ? "Đã huỷ sau " + done + "/" + items.Count + " mục" : "Lỗi: " + e.Message);
-                    if (!job.Cancelled) Balloon("Gửi không thành công", e.Message);
+                    Say(job.Cancelled ? L.T("Đã huỷ sau ") + done + "/" + items.Count + L.T(" mục") : L.T("Lỗi: ") + e.Message);
+                    if (!job.Cancelled) Balloon(L.T("Gửi không thành công"), e.Message);
                 }
                 finally { Untrack(job); }
             }
@@ -911,9 +955,9 @@ class LanShare : Form
             }
             catch (Rejected) { throw; }
             catch (Exception) { if (job.Cancelled || attempt == 4) throw; }
-            Say("Mất kết nối, thử lại lần " + attempt + "...");
+            Say(L.T("Mất kết nối, thử lại lần ") + attempt + "...");
             for (int i = 0; i < attempt * 20 && !job.Cancelled; i++) Thread.Sleep(100);
-            if (job.Cancelled) throw new IOException("Đã huỷ");
+            if (job.Cancelled) throw new IOException(L.T("Đã huỷ"));
         }
     }
 
@@ -925,9 +969,9 @@ class LanShare : Form
         {
             bool answer;
             if (approved.TryGetValue(info.BatchId, out answer)) return answer;
-            var what = info.Kind == Proto.Text ? "một đoạn văn bản"
+            var what = info.Kind == Proto.Text ? L.T("một đoạn văn bản")
                 : info.Count > 1 ? info.Count + " file (" + Readable(info.Total) + ")" : info.Name + " (" + Readable(info.Size) + ")";
-            answer = (bool)Invoke((Func<bool>)(() => ApproveBox.Ask(Icon, info.Sender + " muốn gửi " + what + ".")));
+            answer = (bool)Invoke((Func<bool>)(() => ApproveBox.Ask(Icon, info.Sender + L.T(" muốn gửi ") + what + ".")));
             approved[info.BatchId] = answer;
             return answer;
         }
@@ -946,7 +990,7 @@ class LanShare : Form
             double speed = done / Math.Max(watch.Elapsed.TotalSeconds, 0.001);
             var left = TimeSpan.FromSeconds(Math.Ceiling((total - done) / Math.Max(speed, 1)));
             int percent = (int)Math.Min(100, done * 100 / total);
-            var text = verb + " " + percent + "% · " + Readable((long)speed) + "/s · còn " + left.ToString(left.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
+            var text = verb + " " + percent + "% · " + Readable((long)speed) + L.T("/s · còn ") + left.ToString(left.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
             Ui(() => { bar.Value = percent; status.Text = text; });
         };
         lock (jobs) jobs.Add(job);
@@ -957,7 +1001,7 @@ class LanShare : Form
     {
         bool idle;
         lock (jobs) { jobs.Remove(job); idle = jobs.Count == 0; }
-        if (idle) Ui(() => { bar.Visible = cancel.Visible = false; status.Text = "Kéo thả file hoặc thư mục vào đây"; });
+        if (idle) Ui(() => { bar.Visible = cancel.Visible = false; status.Text = L.T("Kéo thả file hoặc thư mục vào đây"); });
     }
 
     // ----- Nhận -----
@@ -975,9 +1019,9 @@ class LanShare : Form
                 {
                     Interlocked.Increment(ref receiving);
                     var job = new Job();
-                    Track(job, "Nhận");
+                    Track(job, L.T("Nhận"));
                     try { Deliver(Proto.Receive(client, pin, inbox, book, job, Approve)); }
-                    catch (Exception e) { Say(job.Cancelled ? "Đã huỷ nhận" : "Lỗi: " + e.Message); }
+                    catch (Exception e) { Say(job.Cancelled ? L.T("Đã huỷ nhận") : L.T("Lỗi: ") + e.Message); }
                     finally
                     {
                         Untrack(job);
@@ -987,15 +1031,15 @@ class LanShare : Form
                 });
             }
         }
-        catch (Exception e) { Say("Không nhận file được: " + e.Message); }
+        catch (Exception e) { Say(L.T("Không nhận file được: ") + e.Message); }
     }
 
     void Deliver(Received got)
     {
         if (got.Kind == Proto.Pair)
         {
-            Say("Đã ghép đôi với " + got.Sender);
-            Balloon("Đã ghép đôi", got.Sender);
+            Say(L.T("Đã ghép đôi với ") + got.Sender);
+            Balloon(L.T("Đã ghép đôi"), got.Sender);
             Ui(() =>
             {
                 if (pairBox != null) pairBox.Close();
@@ -1009,8 +1053,8 @@ class LanShare : Form
         if (got.Text == null)
         {
             var name = Path.GetFileName(got.Path);
-            Say("Đã nhận " + name);
-            Balloon("Đã nhận từ " + got.Sender, name);
+            Say(L.T("Đã nhận ") + name);
+            Balloon(L.T("Đã nhận từ ") + got.Sender, name);
             return;
         }
         Ui(() =>
@@ -1018,11 +1062,11 @@ class LanShare : Form
             try
             {
                 if (got.Text.Length > 0) Clipboard.SetText(got.Text);
-                Say("Văn bản từ " + got.Sender + " đã vào clipboard");
+                Say(L.T("Văn bản từ ") + got.Sender + L.T(" đã vào clipboard"));
             }
-            catch (Exception e) { Say("Không chép được vào clipboard: " + e.Message); }
+            catch (Exception e) { Say(L.T("Không chép được vào clipboard: ") + e.Message); }
         });
-        Balloon("Văn bản từ " + got.Sender + " (đã chép)", got.Text.Length > 120 ? got.Text.Substring(0, 120) + "..." : got.Text);
+        Balloon(L.T("Văn bản từ ") + got.Sender + L.T(" (đã chép)"), got.Text.Length > 120 ? got.Text.Substring(0, 120) + "..." : got.Text);
     }
 
     // ----- Tìm máy -----
@@ -1051,7 +1095,7 @@ class LanShare : Form
                 udp.Send(reply, reply.Length, from);
             }
         }
-        catch (SocketException e) { Say("Máy khác sẽ không tự tìm thấy máy này: " + e.Message); }
+        catch (SocketException e) { Say(L.T("Máy khác sẽ không tự tìm thấy máy này: ") + e.Message); }
     }
 
     // Windows báo lỗi ở Receive khi một máy từ chối gói UDP đã gửi; tắt đi để không đứt vòng lặp
@@ -1059,7 +1103,7 @@ class LanShare : Form
 
     void Discover()
     {
-        Say("Đang tìm...");
+        Say(L.T("Đang tìm..."));
         var found = new Dictionary<string, string>();
         string preferred = null;
         var question = Encoding.UTF8.GetBytes("LANSHARE?");
@@ -1100,8 +1144,8 @@ class LanShare : Form
             }
             catch (SocketException) { } // hết thời gian chờ
         }
-        foreach (var device in found) Say("Thấy " + device.Value + " (" + device.Key + ")");
-        if (found.Count == 0) Say("Không thấy máy nào. Hãy mở app bên kia.");
+        foreach (var device in found) Say(L.T("Thấy ") + device.Value + " (" + device.Key + ")");
+        if (found.Count == 0) Say(L.T("Không thấy máy nào. Hãy mở app bên kia."));
         else Ui(() => { host.Text = preferred ?? found.Keys.First(); ShowPeers(); SaveConfig(); });
     }
 }

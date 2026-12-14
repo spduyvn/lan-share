@@ -166,11 +166,11 @@ public final class Proto {
             DataInputStream reply = channel.message();
             socket.setSoTimeout(TIMEOUT);
             int status = reply.readUnsignedByte(), hasKey = reply.readUnsignedByte();
-            if (status == 1) throw new Rejected(pin == 0 ? "Nhập PIN của " + name + " (chỉ cần lần đầu)" : "Sai PIN");
-            if (status == 2) throw new Rejected("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN bên đó");
-            if (status == 3) throw new Rejected(name + " đã từ chối nhận");
-            if (status == 4) throw new Rejected(name + " chưa cho phép việc này");
-            if (status != 0) throw new IOException("Máy nhận trả lời lạ");
+            if (status == 1) throw new Rejected(pin == 0 ? Lang.t("Nhập PIN của ") + name + Lang.t(" (chỉ cần lần đầu)") : "Sai PIN");
+            if (status == 2) throw new Rejected(Lang.t("Máy nhận đã khoá do sai PIN nhiều lần, hãy đổi PIN bên đó"));
+            if (status == 3) throw new Rejected(name + Lang.t(" đã từ chối nhận"));
+            if (status == 4) throw new Rejected(name + Lang.t(" chưa cho phép việc này"));
+            if (status != 0) throw new IOException(Lang.t("Máy nhận trả lời lạ"));
             if (hasKey == 1) book.save(id, name, host, read(reply, 16));
             else book.seen(id, name, host);
             return reply.readLong();
@@ -185,11 +185,11 @@ public final class Proto {
     /** Trả về mã của máy nhận. */
     public static String send(String host, int port, int pin, int kind, String name, InputStream data, long size,
                               byte[] transferKey, Batch batch, Peers book, Job job) throws IOException {
-        if (job.cancelled) throw new IOException("Đã huỷ");
+        if (job.cancelled) throw new IOException(Lang.t("Đã huỷ"));
         try (Link link = new Link(host, port, book, job)) {
             long offset = link.open(pin, kind, name, size, transferKey, batch);
             if (kind == PAIR) return link.id;
-            if (offset < 0 || offset > size) throw new IOException("Máy nhận trả lời lạ");
+            if (offset < 0 || offset > size) throw new IOException(Lang.t("Máy nhận trả lời lạ"));
             if (offset > 0) {
                 skip(data, offset);
                 job.add(offset);
@@ -197,7 +197,7 @@ public final class Proto {
             byte[] buffer = new byte[CHUNK];
             for (long left = size - offset; left > 0; ) {
                 int n = data.read(buffer, 0, (int) Math.min(CHUNK, left));
-                if (n < 0) throw new Rejected("File bị thay đổi trong lúc gửi");
+                if (n < 0) throw new Rejected(Lang.t("File bị thay đổi trong lúc gửi"));
                 if (n == 0) continue;
                 link.channel.send(buffer, n);
                 left -= n;
@@ -212,7 +212,7 @@ public final class Proto {
         while (count > 0) {
             long n = data.skip(count);
             if (n <= 0) {
-                if (data.read() < 0) throw new Rejected("File bị thay đổi trong lúc gửi");
+                if (data.read() < 0) throw new Rejected(Lang.t("File bị thay đổi trong lúc gửi"));
                 n = 1;
             }
             count -= n;
@@ -233,7 +233,7 @@ public final class Proto {
             DataOutputStream out = new DataOutputStream(new BufferedOutputStream(s.getOutputStream(), CHUNK + 128));
             String from = s.getInetAddress().getHostAddress();
             if (!"LS04".equals(new String(read(in, 4), StandardCharsets.US_ASCII)))
-                throw new IOException("Kết nối lạ hoặc máy gửi khác phiên bản");
+                throw new IOException(Lang.t("Kết nối lạ hoặc máy gửi khác phiên bản"));
             byte[] theirs = read(in, 64);
 
             KeyPair pair = newKey();
@@ -268,21 +268,21 @@ public final class Proto {
             if (!trusted) {
                 if (got == 0) {
                     deny(channel, 1);
-                    throw new IOException(result.sender + " chưa được lưu, cần nhập PIN bên máy gửi");
+                    throw new IOException(result.sender + Lang.t(" chưa được lưu, cần nhập PIN bên máy gửi"));
                 }
                 if (fails.get() >= MAX_FAILS) {
                     deny(channel, 2);
-                    throw new IOException("Đã khoá do sai PIN nhiều lần, hãy đổi PIN");
+                    throw new IOException(Lang.t("Đã khoá do sai PIN nhiều lần, hãy đổi PIN"));
                 }
                 if (got != pin) {
                     fails.incrementAndGet();
                     try { Thread.sleep(1000); } catch (InterruptedException e) { throw new IOException(e); }
                     deny(channel, 1);
-                    throw new IOException("Có máy gửi sai PIN");
+                    throw new IOException(Lang.t("Có máy gửi sai PIN"));
                 }
             }
             if (result.size < 0 || result.kind > PAIR || (result.kind == TEXT && result.size > MAX_TEXT))
-                throw new IOException("Dữ liệu không hợp lệ");
+                throw new IOException(Lang.t("Dữ liệu không hợp lệ"));
 
             Library library = null;
             if (result.kind == BROWSE) {
@@ -290,11 +290,11 @@ public final class Proto {
                 library = trusted ? gate.library() : null;
                 if (library == null) {
                     deny(channel, 4);
-                    throw new IOException(result.sender + " muốn duyệt ảnh nhưng chưa được cho phép");
+                    throw new IOException(result.sender + Lang.t(" muốn duyệt ảnh nhưng chưa được cho phép"));
                 }
             } else if (result.kind != PAIR && !gate.approve(result)) {
                 deny(channel, 3);
-                throw new IOException("Đã từ chối file từ " + result.sender);
+                throw new IOException(Lang.t("Đã từ chối file từ ") + result.sender);
             }
 
             ByteArrayOutputStream replyBytes = new ByteArrayOutputStream();
@@ -377,7 +377,7 @@ public final class Proto {
                     data = new ByteArrayInputStream(content);
                 }
             } catch (IOException | RuntimeException e) {
-                answer(channel, 0, 0, "Không đọc được: " + e.getMessage());
+                answer(channel, 0, 0, Lang.t("Không đọc được: ") + e.getMessage());
                 continue;
             }
             try (InputStream in = data) {
@@ -385,7 +385,7 @@ public final class Proto {
                 byte[] buffer = new byte[CHUNK];
                 for (long left = size; left > 0; ) {
                     int n = in.read(buffer, 0, (int) Math.min(CHUNK, left));
-                    if (n < 0) throw new IOException("File bị thay đổi");
+                    if (n < 0) throw new IOException(Lang.t("File bị thay đổi"));
                     if (n == 0) continue;
                     channel.send(buffer, n);
                     left -= n;
@@ -406,7 +406,7 @@ public final class Proto {
     private static void pull(Channel channel, OutputStream to, long size, Job job) throws IOException {
         for (long left = size; left > 0; ) {
             byte[] data = channel.receive();
-            if (data.length == 0 || data.length > left) throw new IOException("Dữ liệu không hợp lệ");
+            if (data.length == 0 || data.length > left) throw new IOException(Lang.t("Dữ liệu không hợp lệ"));
             to.write(data);
             left -= data.length;
             job.add(data.length);
@@ -553,11 +553,11 @@ public final class Proto {
 
         byte[] receive() throws IOException {
             int length = in.readInt();
-            if (length < 32 || length > MAX_TEXT + 64) throw new IOException("Dữ liệu không hợp lệ");
+            if (length < 32 || length > MAX_TEXT + 64) throw new IOException(Lang.t("Dữ liệu không hợp lệ"));
             byte[] body = read(in, length);
             byte[] given = read(in, 32);
             if (!MessageDigest.isEqual(mac(receiveMac, got++, body), given))
-                throw new IOException("Dữ liệu bị sửa trên đường truyền");
+                throw new IOException(Lang.t("Dữ liệu bị sửa trên đường truyền"));
             try {
                 cipher.init(Cipher.DECRYPT_MODE, receiveKey, new IvParameterSpec(body, 0, 16));
                 return cipher.doFinal(body, 16, body.length - 16);

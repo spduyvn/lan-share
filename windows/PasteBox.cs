@@ -23,7 +23,7 @@ class PasteBox : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "Dán để gửi";
+        Text = L.T("Dán để gửi");
         Tag = "card";
         Font = new Font("Segoe UI", 9.5f);
         Icon = icon;
@@ -32,13 +32,13 @@ class PasteBox : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(480, 436);
 
-        Put(new Label { Text = "Bấm Ctrl+V để dán chữ, file, thư mục hoặc ảnh chụp màn hình", Tag = "accent" }, 16, 14, 448, 20);
+        Put(new Label { Text = L.T("Bấm Ctrl+V để dán chữ, file, thư mục hoặc ảnh chụp màn hình"), Tag = "accent" }, 16, 14, 448, 20);
         text.Multiline = true;
         text.ScrollBars = ScrollBars.Vertical;
         text.MaxLength = int.MaxValue;
         text.BorderStyle = BorderStyle.FixedSingle;
         Put(text, 16, 40, 448, 170);
-        Put(new Label { Text = "File đính kèm (chọn rồi bấm Delete để bỏ)", Tag = "sub" }, 16, 222, 448, 20);
+        Put(new Label { Text = L.T("File đính kèm (chọn rồi bấm Delete để bỏ)"), Tag = "sub" }, 16, 222, 448, 20);
         list.SelectionMode = SelectionMode.MultiExtended;
         list.HorizontalScrollbar = false;
         list.IntegralHeight = false;
@@ -48,7 +48,7 @@ class PasteBox : Form
         list.Format += (s, e) =>
         {
             var path = (string)e.ListItem;
-            e.Value = Path.GetFileName(path.TrimEnd('\\')) + (Directory.Exists(path) ? "  (thư mục)" : "");
+            e.Value = Path.GetFileName(path.TrimEnd('\\')) + (Directory.Exists(path) ? L.T("  (thư mục)") : "");
         };
         Put(list, 16, 244, 448, 100);
         note.Tag = "sub";
@@ -57,9 +57,9 @@ class PasteBox : Form
         target.AutoEllipsis = true;
         Put(target, 16, 372, 448, 20);
 
-        var paste = Flat("Dán", false);
-        var clear = Flat("Xoá hết", false);
-        send = Flat("Gửi", true);
+        var paste = Flat(L.T("Dán"), false);
+        var clear = Flat(L.T("Xoá hết"), false);
+        send = Flat(L.T("Gửi"), true);
         Put(paste, 16, 398, 90, 30);
         Put(clear, 112, 398, 90, 30);
         Put(send, 330, 398, 134, 30);
@@ -113,9 +113,9 @@ class PasteBox : Form
     {
         try
         {
-            if (!Accept(Clipboard.GetDataObject())) Warn("Clipboard đang trống hoặc không phải chữ, file, ảnh");
+            if (!Accept(Clipboard.GetDataObject())) Warn(L.T("Clipboard đang trống hoặc không phải chữ, file, ảnh"));
         }
-        catch (Exception e) { Warn("Không đọc được clipboard: " + e.Message); }
+        catch (Exception e) { Warn(L.T("Không đọc được clipboard: ") + e.Message); }
     }
 
     // Dùng chung cho dán và kéo thả
@@ -173,7 +173,7 @@ class PasteBox : Form
 
     static Button Flat(string label, bool filled)
     {
-        var button = new Button { Text = label, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
+        var button = new Button { Text = label, FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand, UseMnemonic = false };
         button.FlatAppearance.BorderSize = 0;
         if (filled) button.Tag = "fill";
         return button;

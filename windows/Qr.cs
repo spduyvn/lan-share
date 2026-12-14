@@ -13,7 +13,7 @@ static class Qr
         var bytes = Encoding.UTF8.GetBytes(text);
         int version = 0;
         while (version < 5 && bytes.Length + 2 > DataWords[version]) version++;
-        if (version == 5) throw new ArgumentException("Nội dung quá dài cho mã QR");
+        if (version == 5) throw new ArgumentException(L.T("Nội dung quá dài cho mã QR"));
         int count = DataWords[version], size = 21 + 4 * version;
 
         var bits = new List<bool>();

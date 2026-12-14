@@ -34,16 +34,16 @@ class BrowseForm : Form
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "Ảnh và video trên điện thoại";
+        Text = L.T("Ảnh và video trên điện thoại");
         Font = new Font("Segoe UI", 9.5f);
         Icon = icon;
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(820, 560);
 
         var top = new Panel { Dock = DockStyle.Top, Size = new Size(820, 48) };
-        download = new Button { Text = "Tải về", Tag = "fill", FlatStyle = FlatStyle.Flat, Enabled = false };
+        download = new Button { Text = L.T("Tải về"), Tag = "fill", FlatStyle = FlatStyle.Flat, Enabled = false };
         download.SetBounds(12, 9, 110, 30);
-        reload = new Button { Text = "Tải lại", FlatStyle = FlatStyle.Flat };
+        reload = new Button { Text = L.T("Tải lại"), FlatStyle = FlatStyle.Flat };
         reload.SetBounds(130, 9, 90, 30);
         status.Tag = "sub";
         status.AutoEllipsis = true;
@@ -85,9 +85,9 @@ class BrowseForm : Form
 
     static string Explain(Exception e)
     {
-        return e.Message.Contains("chưa cho phép")
-            ? "Điện thoại chưa cho phép: mở LanShare trên điện thoại > Cài đặt > bật \"Cho laptop duyệt ảnh\""
-            : "Lỗi: " + e.Message;
+        return e.Message.Contains(L.T("chưa cho phép"))
+            ? L.T("Điện thoại chưa cho phép: mở LanShare trên điện thoại > Cài đặt > bật \"Cho laptop duyệt ảnh\"")
+            : L.T("Lỗi: ") + e.Message;
     }
 
     void Reload()
@@ -99,7 +99,7 @@ class BrowseForm : Form
         var blank = new Bitmap(thumbs.ImageSize.Width, thumbs.ImageSize.Height);
         using (var g = Graphics.FromImage(blank)) g.Clear(Theme.Soft);
         thumbs.Images.Add(blank);
-        status.Text = "Đang lấy danh sách...";
+        status.Text = L.T("Đang lấy danh sách...");
         new Thread(() =>
         {
             try
@@ -156,7 +156,7 @@ class BrowseForm : Form
             });
         view.ShowItemToolTips = true;
         view.EndUpdate();
-        status.Text = items.Count + " mục mới nhất · Ctrl+A chọn hết, bấm đúp để tải";
+        status.Text = items.Count + L.T(" mục mới nhất · Ctrl+A chọn hết, bấm đúp để tải");
     }
 
     static string Readable(long bytes) { return bytes < 1048576 ? (bytes / 1024) + " KB" : (bytes / 1048576.0).ToString("0.#") + " MB"; }
@@ -197,7 +197,7 @@ class BrowseForm : Form
                 using (var session = new Proto.BrowseSession(host, Proto.TcpPort, book, job))
                     foreach (var item in items)
                     {
-                        Say("Đang tải " + (done + 1) + "/" + items.Count + ": " + item.Name);
+                        Say(L.T("Đang tải ") + (done + 1) + "/" + items.Count + ": " + item.Name);
                         var part = Path.Combine(inbox, Guid.NewGuid().ToString("N").Substring(0, 8) + ".part");
                         try
                         {
@@ -212,9 +212,9 @@ class BrowseForm : Form
                         finally { if (File.Exists(part)) File.Delete(part); }
                         done++;
                     }
-                Say("Đã tải " + done + " file vào " + inbox);
+                Say(L.T("Đã tải ") + done + L.T(" file vào ") + inbox);
             }
-            catch (Exception e) { if (!job.Cancelled) Say("Tải được " + done + "/" + items.Count + ". " + Explain(e)); }
+            catch (Exception e) { if (!job.Cancelled) Say(L.T("Tải được ") + done + "/" + items.Count + ". " + Explain(e)); }
             finally
             {
                 Ui(() =>

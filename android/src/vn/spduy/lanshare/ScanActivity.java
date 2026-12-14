@@ -39,7 +39,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         preview.getHolder().addCallback(this);
         root.addView(preview, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         hint = new TextView(this);
-        hint.setText("Đưa mã QR trên laptop vào khung hình");
+        hint.setText(Lang.t("Đưa mã QR trên laptop vào khung hình"));
         hint.setTextColor(0xFFFFFFFF);
         hint.setTextSize(16);
         hint.setGravity(Gravity.CENTER);
@@ -57,7 +57,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) open();
         else {
-            Toast.makeText(this, "Cần quyền máy ảnh để quét mã", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Lang.t("Cần quyền máy ảnh để quét mã"), Toast.LENGTH_LONG).show();
             finish();
         }
     }
@@ -90,7 +90,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
                 || checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return;
         try {
             camera = Camera.open();
-            if (camera == null) throw new RuntimeException("không có máy ảnh sau");
+            if (camera == null) throw new RuntimeException(Lang.t("không có máy ảnh sau"));
             Camera.Parameters parameters = camera.getParameters();
             Camera.Size best = null;
             for (Camera.Size size : parameters.getSupportedPreviewSizes())
@@ -112,7 +112,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
             camera.setPreviewCallbackWithBuffer((frame, source) -> scan(frame, frameWidth, frameHeight));
             camera.startPreview();
         } catch (IOException | RuntimeException e) {
-            Toast.makeText(this, "Không mở được máy ảnh: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, Lang.t("Không mở được máy ảnh: ") + e.getMessage(), Toast.LENGTH_LONG).show();
             finish();
         }
     }
@@ -131,7 +131,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
                     finish();
                     return;
                 }
-                if (text != null) hint.setText("Đây không phải mã ghép đôi của LanShare");
+                if (text != null) hint.setText(Lang.t("Đây không phải mã ghép đôi của LanShare"));
                 camera.addCallbackBuffer(frame);
             });
         });

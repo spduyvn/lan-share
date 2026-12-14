@@ -42,7 +42,9 @@ Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau *
 - **Ghép đôi bằng QR:** bấm **Mã QR** trên laptop, bấm **Quét QR** trong app điện thoại rồi xác nhận (quét bằng camera thường cũng được). PIN không đi qua mạng khi quét.
 - **Duyệt điện thoại:** bật **Cài đặt > Cho laptop duyệt ảnh** trên điện thoại, rồi bấm **Duyệt điện thoại** trên laptop (1000 mục mới nhất).
 - **Hỏi trước khi nhận:** bật trong cài đặt của máy nhận.
-- **Ctrl+Alt+V** (Windows): gửi ngay clipboard tới máy đang chọn.
+- **Ctrl+Alt+V** (Windows): gửi ngay clipboard tới máy đang chọn. Đổi hoặc tắt phím trong **Cài đặt...**
+- **Chuột phải** vào file hay thư mục > *Gửi tới điện thoại* (Windows 11: trong *Show more options*).
+- **Ngôn ngữ:** Tiếng Việt hoặc English, chọn trong phần cài đặt của mỗi app. Bảng dịch ở `test/i18n.py`.
 - **Cập nhật/gỡ:** trong **Cài đặt...** có *Gửi bản cập nhật sang điện thoại* và *Gỡ cài đặt*.
 
 ## Bảo mật
