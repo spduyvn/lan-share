@@ -31,6 +31,7 @@ Lần đầu gửi, nhập PIN của máy nhận. Sau đó hai máy nhớ nhau *
 - **Chạy nền:** Windows nằm ở khay hệ thống (có thể khởi động cùng máy); Android có thông báo thường trực, tắt được bằng **Nhận nền**.
 - **Menu chuột phải** (Windows 11: *Show more options*) > *Send to* > *Gửi tới điện thoại*.
 - **Thư mục:** kéo thả hoặc nút **Gửi thư mục**, giữ nguyên cấu trúc (bỏ qua thư mục trống).
+- **Dán để gửi** (Windows): bấm nút rồi Ctrl+V chữ, file, thư mục hoặc ảnh chụp màn hình; kéo thả cũng được.
 - **Văn bản/đường link:** vào thẳng clipboard máy nhận. Android còn nhận link từ menu Chia sẻ.
 - **Ảnh chưa gửi:** chọn mọi ảnh/video chưa từng gửi tới thiết bị đang chọn.
 - Tiến độ có tốc độ, thời gian còn lại và nút **Huỷ**.

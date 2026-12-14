@@ -48,6 +48,7 @@ class LanShare : Form
     readonly object sending = new object();
     readonly string[] startFiles;
     Peers book;
+    PasteBox pasteBox;
     FileSystemWatcher watcher;
     volatile int pin;
     string inbox = DefaultInbox;
@@ -179,7 +180,7 @@ class LanShare : Form
         var send = Flat("Chọn file để gửi", true);
         Put(left, send, 16, 358, 280, 38);
         var sendFolder = Flat("Gửi thư mục", false);
-        var sendClipboard = Flat("Gửi clipboard", false);
+        var sendClipboard = Flat("Dán để gửi", false);
         Put(left, sendFolder, 16, 402, 136, 30);
         Put(left, sendClipboard, 160, 402, 136, 30);
         status.Tag = "sub";
@@ -248,7 +249,7 @@ class LanShare : Form
         files.ItemActivate += delegate { OpenSelected(); };
 
         trayMenu.Items.Add("Mở LanShare", null, delegate { ShowWindow(); });
-        trayMenu.Items.Add("Gửi clipboard", null, delegate { SendClipboard(); });
+        trayMenu.Items.Add("Dán để gửi", null, delegate { ShowWindow(); OpenPasteBox(); });
         trayMenu.Items.Add("Thoát", null, delegate { Quit(); });
         notify.Icon = Icon;
         notify.Text = "LanShare";
@@ -305,7 +306,7 @@ class LanShare : Form
             using (var dialog = new FolderBrowserDialog { Description = "Chọn thư mục để gửi", ShowNewFolderButton = false })
                 if (dialog.ShowDialog(this) == DialogResult.OK) SendPaths(new[] { dialog.SelectedPath });
         };
-        sendClipboard.Click += delegate { SendClipboard(); };
+        sendClipboard.Click += delegate { OpenPasteBox(); };
         cancel.Click += delegate { lock (jobs) foreach (var job in jobs) job.Cancel(); };
         change.Click += delegate { ChooseFolder(); };
         open.Click += delegate { Directory.CreateDirectory(inbox); Process.Start("explorer.exe", "\"" + inbox + "\""); };
@@ -664,6 +665,15 @@ class LanShare : Form
 
     void SendPaths(string[] paths)
     {
+        var items = Collect(paths);
+        if (items == null) return;
+        if (items.Count == 0) Say("Không có file nào để gửi (thư mục trống?)");
+        else Send(items, null);
+    }
+
+    // File và mọi file trong thư mục; null nếu không đọc được
+    List<Outgoing> Collect(string[] paths)
+    {
         var items = new List<Outgoing>();
         try
         {
@@ -684,24 +694,48 @@ class LanShare : Form
                 }
             }
         }
-        catch (Exception e) { Say("Không đọc được: " + e.Message); return; }
-        if (items.Count == 0) Say("Không có file nào để gửi (thư mục trống?)");
-        else Send(items);
+        catch (Exception e) { Say("Không đọc được: " + e.Message); return null; }
+        return items;
     }
 
-    void SendClipboard()
+    void OpenPasteBox()
     {
-        if (Clipboard.ContainsFileDropList()) SendPaths(Clipboard.GetFileDropList().Cast<string>().ToArray());
-        else if (Clipboard.ContainsText())
+        if (pasteBox == null)
         {
-            var bytes = Encoding.UTF8.GetBytes(Clipboard.GetText());
-            if (bytes.Length > Proto.MaxText) Say("Văn bản quá dài (tối đa 1 MB)");
-            else Send(new List<Outgoing> { new Outgoing { Name = "", Text = bytes, Size = bytes.Length } });
+            pasteBox = new PasteBox(Icon);
+            pasteBox.Send += SendPasted;
         }
-        else Say("Clipboard không có văn bản hay file");
+        var peer = saved.SelectedItem as Peer;
+        var target = host.Text.Trim();
+        pasteBox.Open(this, target.Length == 0 ? "Chưa chọn máy nhận" : "Gửi đến: " + (peer != null ? peer.Name + " (" + target + ")" : target));
     }
 
-    void Send(List<Outgoing> items)
+    void SendPasted()
+    {
+        if (host.Text.Trim().Length == 0)
+        {
+            pasteBox.Warn("Chọn máy nhận ở cửa sổ chính trước");
+            return;
+        }
+        var items = Collect(pasteBox.Paths);
+        if (items == null) return;
+        if (pasteBox.Message.Length > 0)
+        {
+            var bytes = Encoding.UTF8.GetBytes(pasteBox.Message);
+            if (bytes.Length > Proto.MaxText) { pasteBox.Warn("Văn bản quá dài (tối đa 1 MB)"); return; }
+            items.Add(new Outgoing { Name = "", Text = bytes, Size = bytes.Length });
+        }
+        if (items.Count == 0)
+        {
+            pasteBox.Warn("Chưa có gì để gửi");
+            return;
+        }
+        pasteBox.Hide();
+        // Gửi xong mới xoá, lỗi thì mở lại vẫn còn nội dung
+        Send(items, () => pasteBox.Clear());
+    }
+
+    void Send(List<Outgoing> items, Action sent)
     {
         var target = host.Text.Trim();
         var typed = peerPin.Text.Replace(" ", "");
@@ -730,7 +764,8 @@ class LanShare : Form
                         done++;
                         Ui(() => peerPin.Text = ""); // đã ghép đôi, không cần PIN nữa
                     }
-                    Say(items[0].Text != null ? "Đã gửi văn bản" : "Đã gửi " + (done == 1 ? items[0].Name : done + " file"));
+                    Say(done > 1 ? "Đã gửi " + done + " mục" : items[0].Text != null ? "Đã gửi văn bản" : "Đã gửi " + items[0].Name);
+                    if (sent != null) Ui(sent);
                 }
                 catch (Exception e)
                 {
