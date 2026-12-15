@@ -52,6 +52,14 @@ Lưu ý:
 - Về lại cùng mạng, bấm **Tìm** để cập nhật lại IP nội bộ.
 - Laptop gửi sang điện thoại được mà chiều ngược lại không được thì thường là do tường lửa Windows đang chặn địa chỉ `100.x`.
 
+## iPhone (dùng Safari, không cài app)
+
+1. Trên laptop bấm nút **iPhone**, rồi quét mã QR bằng camera iPhone (cùng mạng).
+2. Trên trang mở ra: chọn ảnh, file hoặc gõ chữ để gửi sang laptop.
+3. Muốn đưa file hay chữ sang iPhone: thêm vào cửa sổ iPhone trên laptop, trang sẽ tự hiện.
+
+Đóng cửa sổ là tắt trang; mã đổi mỗi lần mở. Trang dùng HTTP thường, **không mã hoá**, chỉ dùng ở mạng tin cậy. iPhone không nhận được khi trang đã đóng.
+
 ## Từ bản 6.0
 
 - **Gửi tiếp:** đứt mạng thì tự thử lại và gửi tiếp từ chỗ dở (file dở dang giữ tối đa 7 ngày).

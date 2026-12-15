@@ -13,12 +13,12 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.6.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.5";
+    public const string Version = "6.6";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -62,6 +62,7 @@ class LanShare : Form
     Peers book;
     PasteBox pasteBox;
     PairBox pairBox;
+    WebBox webBox;
     BrowseForm browse;
     readonly List<string> queued = new List<string>();
     readonly System.Windows.Forms.Timer gather = new System.Windows.Forms.Timer { Interval = 800 };
@@ -175,8 +176,10 @@ class LanShare : Form
         var left = new Panel { Dock = DockStyle.Left, Size = new Size(312, 660), Tag = "card" };
         var logo = new PictureBox { Image = Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom };
         Put(left, logo, 16, 14, 36, 36);
-        Put(left, new Label { Text = "LanShare", Font = new Font("Segoe UI", 16, FontStyle.Bold) }, 60, 16, 130, 34);
-        Put(left, Hint("v" + Version), 192, 27, 60, 20);
+        Put(left, new Label { Text = "LanShare", Font = new Font("Segoe UI", 16, FontStyle.Bold) }, 60, 16, 118, 34);
+        Put(left, Hint("v" + Version), 180, 27, 46, 20);
+        var iphone = Flat("iPhone", false);
+        Put(left, iphone, 228, 18, 68, 30);
 
         Put(left, Caption(L.T("MÁY NÀY")), 16, 66, 200, 20);
         var addresses = string.Join(" / ", LocalAddresses().Select(a => a.Address.ToString()).ToArray());
@@ -282,6 +285,7 @@ class LanShare : Form
 
         trayMenu.Items.Add(L.T("Mở LanShare"), null, delegate { ShowWindow(); });
         trayMenu.Items.Add(L.T("Dán để gửi"), null, delegate { ShowWindow(); OpenPasteBox(); });
+        trayMenu.Items.Add("iPhone (Safari)", null, delegate { ShowWeb(); });
         trayMenu.Items.Add(L.T("Thoát"), null, delegate { Quit(); });
         notify.Icon = Icon;
         notify.Text = "LanShare";
@@ -350,6 +354,7 @@ class LanShare : Form
         };
         setup.Click += delegate { RunSetup(); };
         pair.Click += delegate { ShowPairing(); };
+        iphone.Click += delegate { ShowWeb(); };
         browsePhone.Click += delegate { ShowBrowse(); };
         firewall.Click += delegate
         {
@@ -1027,6 +1032,34 @@ class LanShare : Form
         bool idle;
         lock (jobs) { jobs.Remove(job); idle = jobs.Count == 0; }
         if (idle) Ui(() => { bar.Visible = cancel.Visible = false; status.Text = L.T("Kéo thả file hoặc thư mục vào đây"); });
+    }
+
+    // ----- iPhone (trang web) -----
+
+    void ShowWeb()
+    {
+        if (webBox != null && !webBox.IsDisposed)
+        {
+            webBox.WindowState = FormWindowState.Normal;
+            webBox.Activate();
+            return;
+        }
+        var web = new WebShare
+        {
+            Folder = () => inbox,
+            Approve = Approve,
+            Arrived = Deliver,
+            Begin = () =>
+            {
+                var job = new Job();
+                Track(job, L.T("Nhận"));
+                return job;
+            },
+            End = Untrack,
+            Failed = message => Say(L.T("Lỗi: ") + message)
+        };
+        webBox = new WebBox(Icon, LocalAddresses().Select(a => a.Address.ToString()).FirstOrDefault(), web);
+        webBox.Show();
     }
 
     // ----- Nhận -----

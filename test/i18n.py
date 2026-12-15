@@ -277,6 +277,27 @@ Bấm để mở liên kết|Click to open the link
 Chạm để mở|Tap to open
 Mở liên kết|Open link
 Gửi clipboard|Send clipboard
+Chọn ảnh hoặc file|Choose photos or files
+Gửi sang laptop|Send to the laptop
+Gửi chữ|Send text
+Dán hoặc gõ chữ, đường link|Paste or type text or a link
+Đã gửi chữ sang laptop|Text sent to the laptop
+Đang gửi |Sending
+Từ laptop|From the laptop
+Chưa có gì từ laptop|Nothing from the laptop yet
+Chép|Copy
+Đã chép|Copied
+Xem|View
+Nhấn giữ ảnh để lưu vào Ảnh|Touch and hold a photo to save it
+Laptop đã từ chối nhận|The laptop declined
+Mất kết nối với laptop. Mở lại cửa sổ iPhone trên laptop rồi quét lại mã.|Lost the laptop. Reopen the iPhone window on the laptop and scan again.
+Quét bằng camera iPhone, cùng mạng với laptop|Scan with the iPhone camera, on the same network
+File cho iPhone tải (kéo thả vào đây)|Files for the iPhone (drop here)
+Thêm file|Add files
+Bỏ|Remove
+Chữ cho iPhone|Text for the iPhone
+Đóng cửa sổ là ngắt. Kết nối này không mã hoá, chỉ dùng ở mạng tin cậy.|Closing this window disconnects. This link is not encrypted; use trusted networks only.
+Không mở được trang web cho iPhone: |Cannot start the iPhone web page:
 Đã gỡ, trừ:\\n\\n|Uninstalled, except:\\n\\n
 """
 

@@ -399,7 +399,7 @@ public static class Proto
         return Path.Combine(parts.Skip(Math.Max(0, parts.Count - 16)).ToArray());
     }
 
-    static string FreePath(string dir, string name)
+    public static string FreePath(string dir, string name)
     {
         var path = Path.Combine(dir, name);
         for (int i = 1; System.IO.File.Exists(path) || Directory.Exists(path); i++)
