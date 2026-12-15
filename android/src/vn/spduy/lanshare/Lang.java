@@ -217,6 +217,7 @@ public final class Lang {
         add("Nhận luôn, không hỏi", "Receiving without asking");
         add("Nhận nền: ", "Background:");
         add("Nhập PIN của ", "Enter the PIN of");
+        add("Nếu đang dùng iPhone, chọn \"iPhone (web)\" trong danh sách thiết bị", "If you use an iPhone, pick \"iPhone (web)\" in the device list");
         add("Nội dung quá dài cho mã QR", "Too long for a QR code");
         add("Nội dung sẽ vào clipboard máy nhận", "Goes to the receiver's clipboard");
         add("PIN (lần đầu)", "PIN (first time)");
@@ -290,6 +291,7 @@ public final class Lang {
         add("Đây là file chạy được. Chỉ mở nếu bạn chắc chắn nó an toàn.\n\nVẫn mở?", "This is a program. Open it only if you are sure it is safe.\n\nOpen anyway?");
         add("Đã chép", "Copied");
         add("Đã chọn ", "Selected");
+        add("Đã chọn iPhone (web) làm đích gửi", "iPhone (web) is now the destination");
         add("Đã cài vào máy này", "Installed on this computer");
         add("Đã ghép đôi", "Paired");
         add("Đã ghép đôi với ", "Paired with");

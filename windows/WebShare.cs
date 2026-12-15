@@ -18,6 +18,8 @@ class WebShare : IDisposable
     volatile string token;
     public string Token { get { return token; } }
     public DateTime LastSeen;                    // lần cuối trang trên iPhone hỏi tin
+    public volatile string LastAddress;          // và từ địa chỉ nào
+    public Action<string> Connected = address => { }; // có máy mới mở trang
     public string Computer = Environment.MachineName;
     public Func<string> Folder;                  // nơi lưu file iPhone gửi sang
     public Func<Received, bool> Approve;         // null = nhận luôn
@@ -152,6 +154,8 @@ class WebShare : IDisposable
         else if (get && request.Route == "state")
         {
             LastSeen = DateTime.UtcNow;
+            var from = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
+            if (from != LastAddress) Connected(LastAddress = from);
             Reply(net, "200 OK", "application/json; charset=utf-8", State());
         }
         else if (get && request.Route == "note") Reply(net, "200 OK", "text/plain; charset=utf-8", Note);

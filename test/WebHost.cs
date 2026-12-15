@@ -17,6 +17,7 @@ static class WebHost
         File.WriteAllText(shared, "noi dung pdf");
         web.Share(shared);
         web.Note = "Chu tu laptop </script><b>x</b>";
+        web.Connected = address => Console.WriteLine("CONNECT " + address);
         web.Start(int.Parse(args[0]));
         Console.WriteLine("TOKEN " + web.Token);
         Thread.Sleep(Timeout.Infinite);

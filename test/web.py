@@ -42,6 +42,7 @@ try:
     check('Ten may va ghi chu khong chen duoc the HTML', b'<thu>' not in body)
     check('Sai ma bi tu choi', call('http://127.0.0.1:45497/sai/')[0] == 404 and call('http://127.0.0.1:45497/')[0] == 404)
     state = call(base + 'state')[2]
+    check('Bao khi co may mo trang', host.stdout.readline().strip() == 'CONNECT 127.0.0.1')
     data = json.loads(state)
     check('Danh sach va ghi chu', data['files'][0]['name'] == 'bao cao.pdf' and data['note'].endswith('<b>x</b>') and b'<' not in state)
     status, headers, body = call(base + 'file/%d/a?view=1' % data['files'][0]['id'])

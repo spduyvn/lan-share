@@ -13,12 +13,12 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.8.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.7";
+    public const string Version = "6.8";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -64,6 +64,8 @@ class LanShare : Form
     PairBox pairBox;
     WebBox webBox;
     WebShare web;
+    bool webPicked;     // đã tự chọn iPhone làm đích trong lần bật trang này chưa
+    string beforeIPhone = ""; // đích trước đó, để trả lại khi tắt trang
     const string IPhone = "iPhone";          // "địa chỉ" của đích gửi là trang web
     const string IPhoneItem = "iPhone (web)"; // tên trong danh sách thiết bị
     static readonly string WebFlag = Path.Combine(Data, "web-token"); // có file này là "luôn bật"
@@ -905,7 +907,7 @@ class LanShare : Form
         }
         var peer = saved.SelectedItem as Peer;
         var target = host.Text.Trim();
-        pasteBox.Open(this, target.Length == 0 ? L.T("Chưa chọn máy nhận") : L.T("Gửi đến: ") + (peer != null ? peer.Name + " (" + target + ")" : target));
+        pasteBox.Open(this, target.Length == 0 ? L.T("Chưa chọn máy nhận") : L.T("Gửi đến: ") + (peer != null ? peer.Name + " (" + target + ")" : target == IPhone ? IPhoneItem : target));
     }
 
     void SendPasted()
@@ -938,6 +940,9 @@ class LanShare : Form
         var target = host.Text.Trim();
         var typed = peerPin.Text.Replace(" ", "");
         int code = 0; // 0 = dùng khoá đã ghép đôi
+        // Đích là IP của chính chiếc iPhone đang mở trang thì gửi lên trang, vì iPhone không có app để nhận
+        if (web != null && (target.Length == 0 || target == web.LastAddress)
+            && (DateTime.UtcNow - web.LastSeen).TotalMinutes < 10) target = IPhone;
         if (target.Length == 0 || (target != IPhone && typed.Length > 0 && !int.TryParse(typed, out code)))
         {
             ShowWindow();
@@ -975,6 +980,8 @@ class LanShare : Form
                 {
                     Say(job.Cancelled ? L.T("Đã huỷ sau ") + done + "/" + items.Count + L.T(" mục") : L.T("Lỗi: ") + e.Message);
                     if (!job.Cancelled) Balloon(L.T("Gửi không thành công"), e.Message);
+                    if (!job.Cancelled && web != null && e is SocketException)
+                        Say(L.T("Nếu đang dùng iPhone, chọn \"iPhone (web)\" trong danh sách thiết bị"));
                 }
                 finally { Untrack(job); }
             }
@@ -1092,7 +1099,8 @@ class LanShare : Form
                 return job;
             },
             End = Untrack,
-            Failed = message => Say(L.T("Lỗi: ") + message)
+            Failed = message => Say(L.T("Lỗi: ") + message),
+            Connected = address => Ui(PickIPhone)
         };
         try { share.Start(WebShare.DefaultPort); }
         catch (SocketException e)
@@ -1101,6 +1109,7 @@ class LanShare : Form
             return false;
         }
         web = share;
+        webPicked = false;
         ShowPeers();
         return true;
     }
@@ -1110,8 +1119,20 @@ class LanShare : Form
         if (web == null) return;
         web.Dispose();
         web = null;
-        if (host.Text.Trim() == IPhone) host.Text = "";
+        if (host.Text.Trim() == IPhone) host.Text = beforeIPhone;
         ShowPeers();
+    }
+
+    // iPhone vừa mở trang: chọn luôn làm đích để kéo thả, phím tắt gửi được ngay
+    void PickIPhone()
+    {
+        if (web == null || webPicked || host.Text.Trim() == IPhone) return;
+        webPicked = true;
+        beforeIPhone = host.Text.Trim();
+        host.Text = IPhone;
+        peerPin.Text = "";
+        ShowPeers();
+        Say(L.T("Đã chọn iPhone (web) làm đích gửi"));
     }
 
     static readonly string WebCopies = Path.Combine(Path.GetTempPath(), "LanShare", "web");

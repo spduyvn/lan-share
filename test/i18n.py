@@ -308,6 +308,8 @@ Luôn bật: ai lấy được địa chỉ này đều gửi và tải được
 iPhone đang mở trang|The iPhone has the page open
 Đã đưa sang trang iPhone: |Put on the iPhone page:
 iPhone chưa mở trang, mở trang trên iPhone để tải|The iPhone has not opened the page yet
+Đã chọn iPhone (web) làm đích gửi|iPhone (web) is now the destination
+Nếu đang dùng iPhone, chọn \\"iPhone (web)\\" trong danh sách thiết bị|If you use an iPhone, pick \\"iPhone (web)\\" in the device list
 Đã gỡ, trừ:\\n\\n|Uninstalled, except:\\n\\n
 """
 
