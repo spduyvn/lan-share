@@ -57,6 +57,10 @@ try:
           and open(os.path.join(inbox, 'ảnh 1.jpg'), 'rb').read() == payload)
     check('Bao dung dot gui', host.stdout.readline().endswith('2 web-b1\n'))
     check('Gui chu', call(base + 'text', 'xin chao'.encode())[0] == 200)
+    check('Phim tat lay chu', call(base + 'note')[2].decode() == 'Chu tu laptop </script><b>x</b>')
+    request = urllib.request.Request(base + 'up?name=IMG_1', data=b'jpg', headers={'Content-Type': 'image/jpeg'})
+    with urllib.request.urlopen(request, timeout=10) as r:
+        check('Phim tat: them duoi file theo kieu', r.status == 200 and os.path.exists(os.path.join(inbox, 'IMG_1.jpg')))
 finally:
     host.kill()
 

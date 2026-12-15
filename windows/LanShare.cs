@@ -13,12 +13,12 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.7.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.6";
+    public const string Version = "6.7";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -63,6 +63,13 @@ class LanShare : Form
     PasteBox pasteBox;
     PairBox pairBox;
     WebBox webBox;
+    WebShare web;
+    const string IPhone = "iPhone";          // "địa chỉ" của đích gửi là trang web
+    const string IPhoneItem = "iPhone (web)"; // tên trong danh sách thiết bị
+    static readonly string WebFlag = Path.Combine(Data, "web-token"); // có file này là "luôn bật"
+    System.Threading.Timer looseTimer;
+    int looseFiles;
+    string loosePath;
     BrowseForm browse;
     readonly List<string> queued = new List<string>();
     readonly System.Windows.Forms.Timer gather = new System.Windows.Forms.Timer { Interval = 800 };
@@ -319,7 +326,7 @@ class LanShare : Form
         saved.SelectionChangeCommitted += delegate
         {
             var peer = saved.SelectedItem as Peer;
-            host.Text = peer == null ? "" : peer.Ip;
+            host.Text = peer != null ? peer.Ip : (saved.SelectedItem as string) == IPhoneItem ? IPhone : "";
             peerPin.Text = "";
             SaveConfig();
         };
@@ -421,6 +428,9 @@ class LanShare : Form
         RegisterShortcut();
         Run(AddContextMenu);
         Run(DropOldParts);
+        try { Directory.Delete(WebCopies, true); } // bản chép tạm của lần chạy trước
+        catch (Exception) { }
+        if (File.Exists(WebFlag)) EnsureWeb();
         if (startFiles.Length > 0) Queue(startFiles);
     }
 
@@ -566,6 +576,11 @@ class LanShare : Form
         {
             saved.Items.Add(peer);
             if (peer.Ip == host.Text.Trim()) saved.SelectedItem = peer;
+        }
+        if (web != null)
+        {
+            saved.Items.Add(IPhoneItem);
+            if (host.Text.Trim() == IPhone) saved.SelectedItem = IPhoneItem;
         }
     }
 
@@ -923,10 +938,16 @@ class LanShare : Form
         var target = host.Text.Trim();
         var typed = peerPin.Text.Replace(" ", "");
         int code = 0; // 0 = dùng khoá đã ghép đôi
-        if (target.Length == 0 || (typed.Length > 0 && !int.TryParse(typed, out code)))
+        if (target.Length == 0 || (target != IPhone && typed.Length > 0 && !int.TryParse(typed, out code)))
         {
             ShowWindow();
             Say(L.T("Chọn thiết bị đã lưu, hoặc nhập IP và PIN của máy nhận"));
+            return;
+        }
+        if (target == IPhone)
+        {
+            SaveConfig();
+            SendToWeb(items, sent);
             return;
         }
         SaveConfig();
@@ -1044,7 +1065,22 @@ class LanShare : Form
             webBox.Activate();
             return;
         }
-        var web = new WebShare
+        if (!EnsureWeb()) return;
+        var address = LocalAddresses().Select(a => a.Address.ToString()).FirstOrDefault();
+        webBox = new WebBox(Icon, address, web, File.Exists(WebFlag), token =>
+        {
+            Directory.CreateDirectory(Data);
+            if (token == null) File.Delete(WebFlag);
+            else File.WriteAllText(WebFlag, token);
+        });
+        webBox.FormClosed += delegate { if (!File.Exists(WebFlag)) StopWeb(); };
+        webBox.Show();
+    }
+
+    bool EnsureWeb()
+    {
+        if (web != null) return true;
+        var share = new WebShare(File.Exists(WebFlag) ? File.ReadAllText(WebFlag).Trim() : null)
         {
             Folder = () => inbox,
             Approve = Approve,
@@ -1058,8 +1094,76 @@ class LanShare : Form
             End = Untrack,
             Failed = message => Say(L.T("Lỗi: ") + message)
         };
-        webBox = new WebBox(Icon, LocalAddresses().Select(a => a.Address.ToString()).FirstOrDefault(), web);
-        webBox.Show();
+        try { share.Start(WebShare.DefaultPort); }
+        catch (SocketException e)
+        {
+            Say(L.T("Không mở được trang web cho iPhone: ") + e.Message);
+            return false;
+        }
+        web = share;
+        ShowPeers();
+        return true;
+    }
+
+    void StopWeb()
+    {
+        if (web == null) return;
+        web.Dispose();
+        web = null;
+        if (host.Text.Trim() == IPhone) host.Text = "";
+        ShowPeers();
+    }
+
+    static readonly string WebCopies = Path.Combine(Path.GetTempPath(), "LanShare", "web");
+
+    // Gửi tới iPhone = đưa lên trang web để iPhone tải về
+    void SendToWeb(List<Outgoing> items, Action sent)
+    {
+        if (web == null) ShowWeb();
+        if (web == null) return;
+        try
+        {
+            foreach (var item in items)
+            {
+                if (item.Text != null) { web.Note = Encoding.UTF8.GetString(item.Text); continue; }
+                var path = item.Path;
+                // Ảnh chụp màn hình dán vào nằm ở thư mục tạm và bị xoá sau khi gửi: chép sang chỗ riêng
+                if (path.StartsWith(Path.GetTempPath(), StringComparison.OrdinalIgnoreCase))
+                {
+                    var folder = Path.Combine(WebCopies, Peers.Hex(Peers.Random(6)));
+                    Directory.CreateDirectory(folder);
+                    var copy = Path.Combine(folder, Path.GetFileName(path));
+                    File.Copy(path, copy);
+                    path = copy;
+                }
+                web.Share(path);
+            }
+        }
+        catch (IOException e) { Say(L.T("Lỗi: ") + e.Message); return; }
+        if (webBox != null && !webBox.IsDisposed) webBox.Reload();
+        Say(L.T("Đã đưa sang trang iPhone: ") + items.Count + L.T(" mục"));
+        if ((DateTime.UtcNow - web.LastSeen).TotalSeconds > 8) Say(L.T("iPhone chưa mở trang, mở trang trên iPhone để tải"));
+        if (sent != null) sent();
+    }
+
+    // File gửi từ Phím tắt đến lẻ từng cái: chờ yên 4 giây rồi báo một lần
+    void CountLoose(string path)
+    {
+        lock (batches)
+        {
+            looseFiles++;
+            loosePath = path;
+            if (looseTimer == null) looseTimer = new System.Threading.Timer(state =>
+            {
+                int count;
+                string last;
+                lock (batches) { count = looseFiles; last = loosePath; looseFiles = 0; }
+                if (count == 1) Balloon(L.T("Đã nhận từ ") + IPhone, Path.GetFileName(last) + "\n" + L.T("Bấm để mở"), () => OpenFile(last));
+                else if (count > 1) Balloon(L.T("Đã nhận từ ") + IPhone, count + L.T(" file") + "\n" + L.T("Bấm để mở"),
+                    () => Process.Start("explorer.exe", "/select,\"" + last + "\""));
+            });
+            looseTimer.Change(4000, Timeout.Infinite);
+        }
     }
 
     // ----- Nhận -----
@@ -1160,7 +1264,8 @@ class LanShare : Form
             var name = Path.GetFileName(got.Path);
             Say(L.T("Đã nhận ") + name);
             var path = got.Path;
-            if (got.Count > 1) CountInBatch(got);
+            if (got.Count == 0) CountLoose(path);
+            else if (got.Count > 1) CountInBatch(got);
             else Balloon(L.T("Đã nhận từ ") + got.Sender, name + "\n" + L.T("Bấm để mở"), () => OpenFile(path));
             return;
         }

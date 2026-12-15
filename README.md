@@ -58,7 +58,19 @@ Lưu ý:
 2. Trên trang mở ra: chọn ảnh, file hoặc gõ chữ để gửi sang laptop.
 3. Muốn đưa file hay chữ sang iPhone: thêm vào cửa sổ iPhone trên laptop, trang sẽ tự hiện.
 
-Đóng cửa sổ là tắt trang; mã đổi mỗi lần mở. Trang dùng HTTP thường, **không mã hoá**, chỉ dùng ở mạng tin cậy. iPhone không nhận được khi trang đã đóng.
+Mặc định đóng cửa sổ là tắt trang và mã đổi mỗi lần mở. Tick **Giữ bật cả khi đóng cửa sổ** để trang luôn chạy cùng app (địa chỉ không đổi, **Đổi mã** để thu hồi).
+
+Trong cửa sổ chính, chọn thiết bị **iPhone (web)** thì gửi file, kéo thả, chuột phải *Gửi tới điện thoại*, **Ctrl+Alt+V** đều đưa lên trang iPhone.
+
+### Phím tắt trên iPhone (app Shortcuts)
+
+Bật **Giữ bật**, bấm **Chép địa chỉ** (dưới đây gọi là `ĐỊA_CHỈ`, có dấu `/` ở cuối). Nếu IP laptop đổi thì sửa lại địa chỉ trong Phím tắt.
+
+- **Gửi sang laptop** (hiện trong menu Chia sẻ): bật *Show in Share Sheet* → *Repeat with Each* (Shortcut Input) → *Get Contents of URL*: `ĐỊA_CHỈup`, Method **POST**, Request Body **File** = *Repeat Item*.
+- **Gửi clipboard:** *Get Clipboard* → *Get Contents of URL*: `ĐỊA_CHỈtext`, POST, Request Body **File** = *Clipboard*.
+- **Lấy chữ từ laptop:** *Get Contents of URL*: `ĐỊA_CHỈnote` → *Copy to Clipboard*.
+
+ Trang dùng HTTP thường, **không mã hoá**, chỉ dùng ở mạng tin cậy. iPhone không nhận được khi trang đã đóng.
 
 ## Từ bản 6.0
 

@@ -70,6 +70,7 @@ public final class Lang {
         add("Cho phép LanShare xem ảnh và video để hiện thư viện tại đây.\nKhông có gì được gửi khi bạn chưa bấm Gửi.", "Allow LanShare to see photos and videos to show them here.\nNothing is sent until you tap Send.");
         add("Cho phép truy cập", "Allow access");
         add("Chép", "Copy");
+        add("Chép địa chỉ", "Copy address");
         add("Chưa chọn máy nhận", "No receiver selected");
         add("Chưa có file nào.\nFile nhận từ điện thoại sẽ hiện ở đây.", "No files yet.\nFiles from your phone appear here.");
         add("Chưa có gì", "Nothing yet");
@@ -105,6 +106,7 @@ public final class Lang {
         add("Cài đặt...", "Settings...");
         add("Có bản LanShare ", "LanShare update");
         add("Có máy gửi sai PIN", "A device sent a wrong PIN");
+        add("Có nội dung mới từ laptop", "New from the laptop");
         add("Cần quyền máy ảnh để quét mã", "Camera permission is needed to scan");
         add("Danh sách ứng dụng", "Apps list");
         add("Dung lượng", "Size");
@@ -126,6 +128,7 @@ public final class Lang {
         add("Ghép đôi?", "Pair?");
         add("Giao diện", "Appearance");
         add("Giao diện: ", "Appearance:");
+        add("Giữ bật cả khi đóng cửa sổ", "Keep on after closing the window");
         add("Gỡ LanShare khỏi máy này?\n\nFile đã nhận và danh sách thiết bị đã lưu được giữ lại.", "Uninstall LanShare?\n\nReceived files and saved devices are kept.");
         add("Gỡ cài đặt...", "Uninstall...");
         add("GỬI ĐẾN", "SEND TO");
@@ -179,6 +182,7 @@ public final class Lang {
         add("Laptop đã ghép đôi có thể duyệt ảnh", "Paired laptop can now browse photos");
         add("Laptop đã từ chối nhận", "The laptop declined");
         add("Liên kết ghép đôi không hợp lệ", "Invalid pairing link");
+        add("Luôn bật: ai lấy được địa chỉ này đều gửi và tải được. Kết nối không mã hoá, chỉ dùng ở mạng tin cậy.", "Always on: anyone with this address can send and download. Not encrypted; use trusted networks only.");
         add("Lịch sử", "History");
         add("Lối tắt", "Shortcuts");
         add("Lối tắt Desktop", "Desktop shortcut");
@@ -271,6 +275,8 @@ public final class Lang {
         add("\n\nThoát bản đó và mở bản này?", "\n\nQuit it and open this one?");
         add("border-radius:12px;text-decoration:none;font-size:20px'>Mở LanShare để ghép đôi</a></p>", "border-radius:12px;text-decoration:none;font-size:20px'>Open LanShare to pair</a></p>");
         add("chưa cho phép", "has not allowed");
+        add("iPhone chưa mở trang, mở trang trên iPhone để tải", "The iPhone has not opened the page yet");
+        add("iPhone đang mở trang", "The iPhone has the page open");
         add("không có máy ảnh sau", "no back camera");
         add("mà không cần bạn bấm gì. Hãy tắt khi không dùng.", "without you tapping anything. Turn it off when not needed.");
         add("một đoạn văn bản", "a piece of text");
@@ -305,12 +311,14 @@ public final class Lang {
         add("Đã tải ", "Downloaded");
         add("Đã tắt cho laptop duyệt ảnh", "Photo browsing turned off");
         add("Đã từ chối file từ ", "Declined files from");
+        add("Đã đưa sang trang iPhone: ", "Put on the iPhone page:");
         add("Đã đổi PIN", "PIN changed");
         add("Đóng", "Close");
         add("Đóng cửa sổ là ngắt. Kết nối này không mã hoá, chỉ dùng ở mạng tin cậy.", "Closing this window disconnects. This link is not encrypted; use trusted networks only.");
         add("Đóng cửa sổ thì vẫn chạy ở khay để nhận file", "Keep receiving in the tray when closed");
         add("Đưa mã QR trên laptop vào khung hình", "Point the camera at the QR code on the laptop");
         add("Đổi PIN", "New PIN");
+        add("Đổi mã", "New code");
         add("Đứt kết nối", "Connection lost");
         add("Ảnh", "Photos");
         add("Ảnh và video trên điện thoại", "Photos and videos on the phone");

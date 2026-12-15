@@ -298,6 +298,16 @@ Bỏ|Remove
 Chữ cho iPhone|Text for the iPhone
 Đóng cửa sổ là ngắt. Kết nối này không mã hoá, chỉ dùng ở mạng tin cậy.|Closing this window disconnects. This link is not encrypted; use trusted networks only.
 Không mở được trang web cho iPhone: |Cannot start the iPhone web page:
+Xoá hết|Clear all
+Mở liên kết|Open link
+Có nội dung mới từ laptop|New from the laptop
+Giữ bật cả khi đóng cửa sổ|Keep on after closing the window
+Đổi mã|New code
+Chép địa chỉ|Copy address
+Luôn bật: ai lấy được địa chỉ này đều gửi và tải được. Kết nối không mã hoá, chỉ dùng ở mạng tin cậy.|Always on: anyone with this address can send and download. Not encrypted; use trusted networks only.
+iPhone đang mở trang|The iPhone has the page open
+Đã đưa sang trang iPhone: |Put on the iPhone page:
+iPhone chưa mở trang, mở trang trên iPhone để tải|The iPhone has not opened the page yet
 Đã gỡ, trừ:\\n\\n|Uninstalled, except:\\n\\n
 """
 
