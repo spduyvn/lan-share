@@ -5,10 +5,10 @@ $work = "$env:TEMP\lanshare-qr"
 Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$work\classes" | Out-Null
 
-Add-Type -Path "$root\windows\Qr.cs" -ReferencedAssemblies System.Drawing
+Add-Type -Path "$root\windows\Qr.cs", "$root\windows\L.cs" -ReferencedAssemblies System.Drawing
 $qr = [AppDomain]::CurrentDomain.GetAssemblies() | ForEach-Object { $_.GetType('Qr') } | Where-Object { $_ } | Select-Object -First 1
 $i = 0
-$list = foreach ($text in 'http://10.0.0.2:45456/#p=100000', 'http://192.168.100.7:45456/#p=482915', ('x' * 40), ('y' * 70), ('z' * 106)) {
+$list = foreach ($text in 'http://10.0.0.2:45456/#p=100000', 'http://192.168.100.7:45456/#p=482915', ('http://192.168.100.200:45456/#p=482915&w=0123456789abcdef0123456789abcdef'), ('x' * 40), ('y' * 70), ('z' * 106)) {
     $m = $qr.GetMethod('Encode').Invoke($null, @($text))
     $n = $m.GetLength(0)
     $(for ($y = 0; $y -lt $n; $y++) { -join (0..($n - 1) | ForEach-Object { if ($m[$_, $y]) { '1' } else { '0' } }) }) | Set-Content "$work\qr$i.txt"

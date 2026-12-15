@@ -11,7 +11,7 @@ CSC = os.path.expandvars(r'%WINDIR%\\Microsoft.NET\\Framework64\\v4.0.30319\\csc
 work = tempfile.mkdtemp(prefix='lanshare-web-')
 exe = os.path.join(work, 'WebHost.exe')
 subprocess.run([CSC, '/nologo', '/codepage:65001', '/out:' + exe, '/r:System.Core.dll',
-                r'windows\WebShare.cs', r'windows\Proto.cs', r'windows\Peers.cs', r'windows\L.cs', r'test\WebHost.cs'], check=True)
+                r'windows\WebShare.cs', r'windows\Landing.cs', r'windows\Proto.cs', r'windows\Peers.cs', r'windows\L.cs', r'test\WebHost.cs'], check=True)
 failed = 0
 
 
@@ -62,6 +62,16 @@ try:
     request = urllib.request.Request(base + 'up?name=IMG_1', data=b'jpg', headers={'Content-Type': 'image/jpeg'})
     with urllib.request.urlopen(request, timeout=10) as r:
         check('Phim tat: them duoi file theo kieu', r.status == 200 and os.path.exists(os.path.join(inbox, 'IMG_1.jpg')))
+finally:
+    host.kill()
+
+host, base = start(45496)
+try:
+    status, headers, body = call('http://127.0.0.1:46496/')
+    check('Trang don sau khi quet QR', status == 200 and b'app.apk' in body and b'intent://pair' in body)
+    status, headers, body = call('http://127.0.0.1:46496/app.apk')
+    check('Tai duoc APK', status == 200 and body[:2] == b'PK' and 'LanShare.apk' in headers['Content-Disposition'])
+    check('Trang don khong phuc vu gi khac', call('http://127.0.0.1:46496/x')[0] == 404)
 finally:
     host.kill()
 

@@ -308,8 +308,25 @@ Luôn bật: ai lấy được địa chỉ này đều gửi và tải được
 iPhone đang mở trang|The iPhone has the page open
 Đã đưa sang trang iPhone: |Put on the iPhone page:
 iPhone chưa mở trang, mở trang trên iPhone để tải|The iPhone has not opened the page yet
-Đã chọn iPhone (web) làm đích gửi|iPhone (web) is now the destination
-Nếu đang dùng iPhone, chọn \\"iPhone (web)\\" trong danh sách thiết bị|If you use an iPhone, pick \\"iPhone (web)\\" in the device list
+Mở app LanShare|Open the LanShare app
+Tải app (APK)|Download the app (APK)
+Dùng bản web|Use the web version
+Máy này chưa cài app. Tải app bên dưới, hoặc dùng bản web.|The app is not installed. Download it below, or use the web version.
+Cài xong thì quét lại mã để ghép đôi. Android sẽ hỏi quyền cài từ trình duyệt.|After installing, scan again to pair. Android will ask to allow installs from the browser.
+Hãy quét lại mã QR trên laptop.|Scan the QR code on the laptop again.
+Quét bằng camera điện thoại, cùng mạng với laptop.\\nAndroid đã cài app: dùng nút \\"Quét QR\\" trong app.|Scan with the phone camera, on the same network.\\nAndroid with the app: use \\"Scan QR\\" in the app.
+Giữ web luôn bật|Keep the web page always on
+Xoá file đã đưa lên web|Remove files from the web page
+Luôn bật: ai lấy được địa chỉ web đều gửi và tải được. Chỉ cho người bạn tin cậy quét, chỉ dùng ở mạng tin cậy.|Always on: anyone with the web address can send and download. Trusted people and networks only.
+Chỉ cho người bạn tin cậy quét. Web không mã hoá. Đóng cửa sổ là ngắt web và tải app.|Only let people you trust scan. The web page is not encrypted. Closing this window stops it.
+Điện thoại đang mở trang web|A phone has the web page open
+Trình duyệt (web)|Browser (web)
+Đã đưa lên trang web: |Put on the web page:
+Chưa có điện thoại nào mở trang web để tải|No phone has the web page open yet
+Đã chọn Trình duyệt (web) làm đích gửi|Browser (web) is now the destination
+Nếu đang dùng bản web, chọn \\"Trình duyệt (web)\\" trong danh sách thiết bị|If you use the web version, pick \\"Browser (web)\\" in the device list
+Mất kết nối với laptop. Mở lại cửa sổ Mã QR trên laptop rồi quét lại mã.|Lost the laptop. Reopen the QR window on the laptop and scan again.
+Không mở được trang web: |Cannot start the web page:
 Đã gỡ, trừ:\\n\\n|Uninstalled, except:\\n\\n
 """
 

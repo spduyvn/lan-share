@@ -52,19 +52,20 @@ Lưu ý:
 - Về lại cùng mạng, bấm **Tìm** để cập nhật lại IP nội bộ.
 - Laptop gửi sang điện thoại được mà chiều ngược lại không được thì thường là do tường lửa Windows đang chặn địa chỉ `100.x`.
 
-## iPhone (dùng Safari, không cài app)
+## Quét mã QR: ghép đôi, tải app hoặc dùng web
 
-1. Trên laptop bấm nút **iPhone**, rồi quét mã QR bằng camera iPhone (cùng mạng).
-2. Trên trang mở ra: chọn ảnh, file hoặc gõ chữ để gửi sang laptop.
-3. Muốn đưa file hay chữ sang iPhone: thêm vào cửa sổ iPhone trên laptop, trang sẽ tự hiện.
+Bấm **Mã QR** trên laptop rồi quét (cùng mạng):
 
-Mặc định đóng cửa sổ là tắt trang và mã đổi mỗi lần mở. Tick **Giữ bật cả khi đóng cửa sổ** để trang luôn chạy cùng app (địa chỉ không đổi, **Đổi mã** để thu hồi).
+- **iPhone:** Safari vào thẳng trang gửi nhận.
+- **Android:** chọn **Mở app**, **Tải app (APK)** hoặc **Dùng bản web**. Nút **Quét QR** trong app thì ghép đôi luôn.
 
-Trong cửa sổ chính, chọn thiết bị **iPhone (web)** thì gửi file, kéo thả, chuột phải *Gửi tới điện thoại*, **Ctrl+Alt+V** đều đưa lên trang iPhone.
+Đóng cửa sổ là tắt trang, trừ khi tick **Giữ web luôn bật** (địa chỉ web không đổi, **Đổi mã** để thu hồi). Trang web dùng HTTP thường, **không mã hoá**; chỉ dùng ở mạng tin cậy.
+
+Trong cửa sổ chính, chọn thiết bị **Trình duyệt (web)** thì gửi file, kéo thả, chuột phải *Gửi tới điện thoại*, **Ctrl+Alt+V** đều đưa lên trang web. App tự chọn đích này khi có điện thoại mở trang.
 
 ### Phím tắt trên iPhone (app Shortcuts)
 
-Bật **Giữ bật**, bấm **Chép địa chỉ** (dưới đây gọi là `ĐỊA_CHỈ`, có dấu `/` ở cuối). Nếu IP laptop đổi thì sửa lại địa chỉ trong Phím tắt.
+Trong cửa sổ Mã QR, tick **Giữ web luôn bật**, bấm **Chép địa chỉ** (dưới đây gọi là `ĐỊA_CHỈ`, có dấu `/` ở cuối). Nếu IP laptop đổi thì sửa lại địa chỉ trong Phím tắt.
 
 - **Gửi sang laptop** (hiện trong menu Chia sẻ): bật *Show in Share Sheet* → *Repeat with Each* (Shortcut Input) → *Get Contents of URL*: `ĐỊA_CHỈup`, Method **POST**, Request Body **File** = *Repeat Item*.
 - **Gửi clipboard:** *Get Clipboard* → *Get Contents of URL*: `ĐỊA_CHỈtext`, POST, Request Body **File** = *Clipboard*.
@@ -75,7 +76,7 @@ Bật **Giữ bật**, bấm **Chép địa chỉ** (dưới đây gọi là `Đ
 ## Từ bản 6.0
 
 - **Gửi tiếp:** đứt mạng thì tự thử lại và gửi tiếp từ chỗ dở (file dở dang giữ tối đa 7 ngày).
-- **Ghép đôi bằng QR:** bấm **Mã QR** trên laptop, bấm **Quét QR** trong app điện thoại rồi xác nhận (quét bằng camera thường cũng được). PIN không đi qua mạng khi quét.
+- **Ghép đôi bằng QR:** bấm **Mã QR** trên laptop, bấm **Quét QR** trong app điện thoại rồi xác nhận. PIN không đi qua mạng khi quét.
 - **Duyệt điện thoại:** bật **Cài đặt > Cho laptop duyệt ảnh** trên điện thoại, rồi bấm **Duyệt điện thoại** trên laptop (1000 mục mới nhất).
 - **Hỏi trước khi nhận:** bật trong cài đặt của máy nhận.
 - **Ctrl+Alt+V** (Windows): gửi ngay clipboard tới máy đang chọn. Đổi hoặc tắt phím trong **Cài đặt...**

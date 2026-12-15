@@ -19,6 +19,8 @@ static class WebHost
         web.Note = "Chu tu laptop </script><b>x</b>";
         web.Connected = address => Console.WriteLine("CONNECT " + address);
         web.Start(int.Parse(args[0]));
+        var landing = new Landing { Apk = () => new byte[] { 80, 75, 3, 4 } };
+        landing.Start(int.Parse(args[0]) + 1000);
         Console.WriteLine("TOKEN " + web.Token);
         Thread.Sleep(Timeout.Infinite);
     }

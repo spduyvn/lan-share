@@ -43,11 +43,6 @@ class WebShare : IDisposable
     // Đổi mã: địa chỉ cũ hết dùng được ngay
     public string Renew() { return token = Peers.Hex(Peers.Random(16)); }
 
-    public List<KeyValuePair<int, string>> Shared()
-    {
-        lock (shared) return new List<KeyValuePair<int, string>>(shared);
-    }
-
     public void Start(int port)
     {
         listener = new TcpListener(IPAddress.Any, port);
@@ -72,7 +67,11 @@ class WebShare : IDisposable
         }
     }
 
-    public void Unshare(int id) { lock (shared) shared.Remove(id); }
+    public void Clear()
+    {
+        lock (shared) shared.Clear();
+        Note = "";
+    }
 
     void Accept(TcpListener server)
     {
@@ -234,7 +233,7 @@ class WebShare : IDisposable
         return new Received
         {
             Kind = kind,
-            Sender = "iPhone",
+            Sender = "Web",
             Name = name,
             Size = size,
             BatchId = "web-" + batch,
@@ -384,7 +383,7 @@ class WebShare : IDisposable
             { "empty", L.T("Chưa có gì từ laptop") }, { "copy", L.T("Chép") }, { "copied", L.T("Đã chép") },
             { "view", L.T("Xem") }, { "download", L.T("Tải về") }, { "hold", L.T("Nhấn giữ ảnh để lưu vào Ảnh") },
             { "declined", L.T("Laptop đã từ chối nhận") }, { "failed", L.T("Gửi không thành công") },
-            { "lost", L.T("Mất kết nối với laptop. Mở lại cửa sổ iPhone trên laptop rồi quét lại mã.") },
+            { "lost", L.T("Mất kết nối với laptop. Mở lại cửa sổ Mã QR trên laptop rồi quét lại mã.") },
             { "left", L.T("/s · còn ") }, { "cancel", L.T("Huỷ") }, { "cancelled", L.T("Đã huỷ") },
             { "history", L.T("Lịch sử") }, { "clear", L.T("Xoá hết") }, { "open", L.T("Mở liên kết") },
             { "fresh", L.T("Có nội dung mới từ laptop") }

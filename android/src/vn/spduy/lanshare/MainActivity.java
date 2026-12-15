@@ -699,10 +699,10 @@ public class MainActivity extends Activity implements Node.Listener {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         if (request == 3 && result == RESULT_OK && data != null) {
-            // http://IP:45456/#p=PIN
+            // http://IP:45456/#p=PIN&w=MÃ_WEB (app chỉ cần PIN)
             Uri link = Uri.parse(data.getStringExtra("text"));
             String fragment = link.getFragment();
-            confirmPairing(link.getHost(), fragment != null && fragment.startsWith("p=") ? fragment.substring(2) : null);
+            confirmPairing(link.getHost(), fragment != null && fragment.startsWith("p=") ? fragment.substring(2).split("&", 2)[0] : null);
             return;
         }
         if (request != 1 || result != RESULT_OK || data == null) return;
