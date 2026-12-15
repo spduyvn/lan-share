@@ -13,12 +13,12 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.9.0.0")]
+[assembly: System.Reflection.AssemblyVersion("7.0.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.9";
+    public const string Version = "7.0";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -1083,6 +1083,8 @@ class LanShare : Form
         var share = new WebShare(File.Exists(WebFlag) ? File.ReadAllText(WebFlag).Trim() : null)
         {
             Folder = () => inbox,
+            Computer = Environment.MachineName,
+            Version = Version,
             Approve = Approve,
             Arrived = Deliver,
             Begin = () =>

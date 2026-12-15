@@ -11,7 +11,7 @@ CSC = os.path.expandvars(r'%WINDIR%\\Microsoft.NET\\Framework64\\v4.0.30319\\csc
 work = tempfile.mkdtemp(prefix='lanshare-web-')
 exe = os.path.join(work, 'WebHost.exe')
 subprocess.run([CSC, '/nologo', '/codepage:65001', '/out:' + exe, '/r:System.Core.dll',
-                r'windows\WebShare.cs', r'windows\Landing.cs', r'windows\Proto.cs', r'windows\Peers.cs', r'windows\L.cs', r'test\WebHost.cs'], check=True)
+                r'windows\WebShare.cs', r'windows\WebLogo.cs', r'windows\Landing.cs', r'windows\Proto.cs', r'windows\Peers.cs', r'windows\L.cs', r'test\WebHost.cs'], check=True)
 failed = 0
 
 

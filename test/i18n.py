@@ -327,6 +327,8 @@ Chưa có điện thoại nào mở trang web để tải|No phone has the web p
 Nếu đang dùng bản web, chọn \\"Trình duyệt (web)\\" trong danh sách thiết bị|If you use the web version, pick \\"Browser (web)\\" in the device list
 Mất kết nối với laptop. Mở lại cửa sổ Mã QR trên laptop rồi quét lại mã.|Lost the laptop. Reopen the QR window on the laptop and scan again.
 Không mở được trang web: |Cannot start the web page:
+Chọn ảnh hoặc video từ máy này.\\nKhông có gì được gửi khi bạn chưa bấm Gửi.|Pick photos or videos from this device.\\nNothing is sent until you tap Send.
+Đã kết nối|Connected
 Đã gỡ, trừ:\\n\\n|Uninstalled, except:\\n\\n
 """
 

@@ -98,6 +98,7 @@ public final class Lang {
         add("Chọn điện thoại đã lưu trong danh sách trước", "Pick a saved phone from the list first");
         add("Chọn ảnh", "Pick photos");
         add("Chọn ảnh hoặc file", "Choose photos or files");
+        add("Chọn ảnh hoặc video từ máy này.\nKhông có gì được gửi khi bạn chưa bấm Gửi.", "Pick photos or videos from this device.\nNothing is sent until you tap Send.");
         add("Chữ cho iPhone", "Text for the iPhone");
         add("Clipboard đang trống", "The clipboard is empty");
         add("Clipboard đang trống hoặc không phải chữ, file, ảnh", "The clipboard has no text, files or image");
@@ -322,6 +323,7 @@ public final class Lang {
         add("Đã huỷ nhận", "Receiving cancelled");
         add("Đã huỷ sau ", "Cancelled after");
         add("Đã khoá do sai PIN nhiều lần, hãy đổi PIN", "Locked after wrong PINs; change the PIN");
+        add("Đã kết nối", "Connected");
         add("Đã mở tường lửa cho LanShare", "Firewall now allows LanShare");
         add("Đã nhận", "Received");
         add("Đã nhận ", "Received");

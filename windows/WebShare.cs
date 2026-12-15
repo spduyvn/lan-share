@@ -21,6 +21,7 @@ class WebShare : IDisposable
     public volatile string LastAddress;          // và từ địa chỉ nào
     public Action<string> Connected = address => { }; // có máy mới mở trang
     public string Computer = Environment.MachineName;
+    public string Version = "";
     public Func<string> Folder;                  // nơi lưu file iPhone gửi sang
     public Func<Received, bool> Approve;         // null = nhận luôn
     public Action<Received> Arrived;             // đã lưu xong một file hoặc nhận một đoạn chữ
@@ -177,7 +178,7 @@ class WebShare : IDisposable
     {
         var bytes = Encoding.UTF8.GetBytes(body);
         Head(net, status, type, bytes.Length, type.StartsWith("text/html")
-            ? "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'\r\n"
+            ? "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; media-src blob:\r\n"
             : "");
         net.Write(bytes, 0, bytes.Length);
     }
@@ -377,91 +378,182 @@ class WebShare : IDisposable
     {
         var words = new Dictionary<string, string>
         {
-            { "send", L.T("Gửi sang laptop") }, { "pick", L.T("Chọn ảnh hoặc file") }, { "sendText", L.T("Gửi chữ") },
-            { "hint", L.T("Dán hoặc gõ chữ, đường link") }, { "textSent", L.T("Đã gửi chữ sang laptop") },
-            { "sending", L.T("Đang gửi ") }, { "sent", L.T("Đã gửi ") }, { "from", L.T("Từ laptop") },
-            { "empty", L.T("Chưa có gì từ laptop") }, { "copy", L.T("Chép") }, { "copied", L.T("Đã chép") },
+            { "to", L.T("GỬI ĐẾN") }, { "settings", L.T("Cài đặt") }, { "history", L.T("Lịch sử") }, { "all", L.T("Tất cả") },
+            { "photos", L.T("Ảnh") }, { "videos", L.T("Video") }, { "selectAll", L.T("Chọn hết") }, { "clearSel", L.T("Bỏ chọn") },
+            { "others", L.T("File khác") }, { "text", L.T("Văn bản") }, { "send", L.T("Gửi") }, { "sendN", L.T("Gửi ") },
+            { "files", L.T(" file") }, { "pick", L.T("Chọn ảnh") }, { "cancel", L.T("Huỷ") }, { "close", L.T("Đóng") },
+            { "nothing", L.T("Chưa có gì") }, { "sendText", L.T("Gửi văn bản") }, { "textHint", L.T("Nội dung sẽ vào clipboard máy nhận") },
+            { "version", L.T("Phiên bản ") }, { "appearance", L.T("Giao diện") },
+            { "themeFollow", L.T("Theo hệ thống") }, { "themeLight", L.T("Sáng") }, { "themeDark", L.T("Tối") },
+            { "from", L.T("Từ laptop") }, { "copy", L.T("Chép") }, { "copied", L.T("Đã chép") }, { "openLink", L.T("Mở liên kết") },
             { "view", L.T("Xem") }, { "download", L.T("Tải về") }, { "hold", L.T("Nhấn giữ ảnh để lưu vào Ảnh") },
             { "declined", L.T("Laptop đã từ chối nhận") }, { "failed", L.T("Gửi không thành công") },
             { "lost", L.T("Mất kết nối với laptop. Mở lại cửa sổ Mã QR trên laptop rồi quét lại mã.") },
-            { "left", L.T("/s · còn ") }, { "cancel", L.T("Huỷ") }, { "cancelled", L.T("Đã huỷ") },
-            { "history", L.T("Lịch sử") }, { "clear", L.T("Xoá hết") }, { "open", L.T("Mở liên kết") },
-            { "fresh", L.T("Có nội dung mới từ laptop") }
+            { "sending", L.T("Đang gửi ") }, { "sent", L.T("Đã gửi ") }, { "textSent", L.T("Đã gửi chữ sang laptop") },
+            { "left", L.T("/s · còn ") }, { "cancelled", L.T("Đã huỷ") }, { "fresh", L.T("Có nội dung mới từ laptop") },
+            { "tip", L.T("Mẹo: giữ một ảnh rồi kéo để chọn nhiều") }, { "receiver", L.T("Máy nhận: ") },
+            { "empty", L.T("Chọn ảnh hoặc video từ máy này.\nKhông có gì được gửi khi bạn chưa bấm Gửi.") },
+            { "connected", L.T("Đã kết nối") }
         };
         var list = new List<string>();
         foreach (var word in words) list.Add(Quote(word.Key) + ":" + Quote(word.Value));
         return Html.Replace("LANG", L.English ? "en" : "vi")
             .Replace("WORDS", "{" + string.Join(",", list.ToArray()) + "}")
-            .Replace("COMPUTER", Quote(Computer));
+            .Replace("COMPUTER", Quote(Computer))
+            .Replace("LOGO", WebLogo.Png)
+            .Replace("VERSION", Quote(Version));
     }
 
+    // Giao diện lấy theo app Android: cùng bố cục, màu sáng/tối, chip, thẻ và thanh dưới
     const string Html = @"<!doctype html><html lang=LANG><meta charset=utf-8>
-<meta name=viewport content='width=device-width,initial-scale=1'><title>LanShare</title>
+<meta name=viewport content='width=device-width,initial-scale=1,viewport-fit=cover'>
+<meta name=theme-color content='#F6F8F6' id=tc><title>LanShare</title>
 <style>
-:root{--bg:#f3f7f4;--card:#fff;--ink:#161e19;--sub:#69766e;--line:#dbe3dd}
-@media (prefers-color-scheme:dark){:root{--bg:#101412;--card:#1b211d;--ink:#f1f5f2;--sub:#9aa6a0;--line:#2c3530}}
-*{box-sizing:border-box}body{margin:0;padding:16px;font:17px -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
-h1{margin:4px 0 0;font-size:28px;color:#0e8f3a}h2{margin:0 0 10px;font-size:18px}
-.sub{color:var(--sub);font-size:14px}.card{background:var(--card);border-radius:16px;padding:16px;margin-top:14px}
-button,.button{display:block;width:100%;border:0;border-radius:12px;padding:14px;background:#0e8f3a;color:#fff;font:600 17px inherit;text-align:center}
-textarea{width:100%;min-height:80px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink);font:inherit;margin-bottom:10px}
-progress{width:100%;margin-top:10px;accent-color:#0e8f3a}.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.name{flex:1;min-width:0;overflow-wrap:anywhere}.row a{color:#0e8f3a;font-weight:600;text-decoration:none;padding:6px}
-.fresh{background:rgba(14,143,58,.12)}.plain{background:none;color:#0e8f3a;padding:8px}#open{margin-top:10px;text-decoration:none}
-[hidden]{display:none!important}
-#status{position:sticky;bottom:8px;text-align:center;margin-top:14px;font-weight:600}
+:root{--bg:#F6F8F6;--card:#fff;--text:#16181D;--sub:#6B7280;--accent:#0E8F3A;--soft:#E8F6EB;--fill:#0E8F3A}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101412;--card:#1B211D;--text:#F1F5F2;--sub:#9AA6A0;--accent:#4CCB7A;--soft:#203527}}
+:root[data-theme=dark]{--bg:#101412;--card:#1B211D;--text:#F1F5F2;--sub:#9AA6A0;--accent:#4CCB7A;--soft:#203527}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{height:100%;background:var(--bg)}
+body{height:100%;height:100dvh;margin:0 auto;max-width:720px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);
+font:16px -apple-system,system-ui,'Segoe UI',Roboto,sans-serif;padding-top:env(safe-area-inset-top)}
+button{font:inherit;color:inherit;border:0;background:none}[hidden]{display:none!important}
+.head{display:flex;align-items:center;padding:10px 8px 0 16px}.head img{width:32px;height:32px;border-radius:8px;margin-right:8px}
+.head h1{flex:1;margin:0;font-size:24px}
+.chip{font-size:13px;padding:7px 10px;border-radius:18px;white-space:nowrap}.chip.on{background:var(--soft)}.chip.acc{color:var(--accent)}
+.card{background:var(--card);border-radius:16px;margin:8px 12px 0;padding:8px 10px 6px 14px}
+.cap{font-size:12px;font-weight:700;color:var(--accent)}.row{display:flex;align-items:center}.row .grow{flex:1}
+.strip{display:flex;gap:6px;padding:6px 0 4px}.peer{display:flex;align-items:center;gap:6px;background:var(--soft)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}.dot.off{background:#d64541}
+.sub{color:var(--sub);font-size:13px}#from{width:calc(100% - 24px);text-align:left;display:block;margin:8px 12px 0}
+#from.new{outline:2px solid var(--accent)}
+.filters{display:flex;align-items:center;padding:8px 12px}.filters .gap{flex:1}
+#wrap{flex:1;min-height:0;position:relative;overflow:auto;-webkit-overflow-scrolling:touch}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:2px;align-content:start;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.cell{position:relative;aspect-ratio:1;background:var(--soft);overflow:hidden}
+.cell img,.cell video,.doc{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .12s,border-radius .12s;pointer-events:none}
+.cell.sel img,.cell.sel video,.cell.sel .doc{transform:scale(.84);border-radius:12px}
+.doc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;color:var(--accent);overflow:hidden}
+.doc b{font-size:20px}.doc span{font-size:11px;color:var(--sub);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.check{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--fill);color:#fff;display:none;
+align-items:center;justify-content:center;font-size:14px;font-weight:700;box-shadow:0 0 0 2px var(--bg)}.sel .check{display:flex}
+.play{position:absolute;left:6px;bottom:4px;color:#fff;font-size:14px;text-shadow:0 0 4px #000}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 32px;text-align:center;color:var(--sub);gap:12px;white-space:pre-line}
+.btn{height:48px;border-radius:12px;padding:0 14px;background:var(--soft);color:var(--accent);font-size:15px}
+.btn.fill{background:var(--fill);color:#fff;flex:1;margin-left:8px}.btn.small{height:44px}.btn+.btn{margin-left:8px}
+.bottom{background:var(--card);padding:6px 12px calc(10px + env(safe-area-inset-bottom))}
+#status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:4px 0}
+#bar{height:4px;border-radius:2px;background:var(--soft);overflow:hidden;margin:2px 0 6px}#bar i{display:block;height:100%;width:0;background:var(--accent)}
+.actions{display:flex}
+.back{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:24px;z-index:9}
+.dlg{background:var(--card);border-radius:16px;padding:20px 20px 8px;width:100%;max-width:420px;max-height:80vh;display:flex;flex-direction:column}
+.dlg h2{margin:0 0 12px;font-size:20px}.msg{overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:8px;line-height:1.4}
+.dbtn{display:flex;justify-content:flex-end;gap:4px}.tbtn{padding:12px;color:var(--accent);font-weight:600}
+.dlg textarea{width:100%;min-height:96px;border:1px solid var(--soft);border-radius:12px;padding:10px;background:var(--bg);color:var(--text);font:inherit;margin-bottom:8px}
+.item{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--soft)}.item .name{flex:1;min-width:0;overflow-wrap:anywhere}
+.item img{width:44px;height:44px;border-radius:8px;object-fit:cover}.item a{color:var(--accent);font-weight:600;text-decoration:none;padding:6px}
+.choice{display:block;width:100%;text-align:left;padding:14px 4px}.choice.on{color:var(--accent);font-weight:600}
 </style>
-<h1>LanShare</h1><div class=sub id=computer></div>
-<div class=card><h2 data-t=send></h2><label class=button><span data-t=pick></span><input type=file id=files multiple hidden></label>
-<progress id=bar max=1 value=0 hidden></progress><button id=stop class=plain data-t=cancel hidden></button></div>
-<div class=card><textarea id=text></textarea><button id=sendText data-t=sendText></button></div>
-<div class=card><h2 data-t=from></h2><div id=noteBox hidden><textarea id=note readonly></textarea><button id=copy data-t=copy></button><a id=open class=button data-t=open target=_blank rel=noreferrer hidden></a></div>
-<div id=list></div><div class=sub id=empty data-t=empty></div><div class=sub id=hold data-t=hold hidden></div></div>
-<div class=card id=historyBox hidden><h2 data-t=history></h2><div id=history class=sub></div><button id=clear class=plain data-t=clear></button></div>
-<div id=status></div>
+<div class=head><img src='LOGO' alt=''><h1>LanShare</h1><button class=chip id=settings></button><button class=chip id=history></button></div>
+<div class=card><div class=cap id=toCap></div><div class=strip><span class='chip peer'><i class=dot id=dot></i><span id=computer></span></span></div></div>
+<button class='card' id=from hidden><div class=row><div class=grow><div class=cap id=fromCap></div><div class=sub id=fromSub></div></div><span class='chip acc' id=fromGo>&rsaquo;</span></div></button>
+<div class=filters><button class='chip' id=f0></button><button class=chip id=f1></button><button class=chip id=f2></button><span class=gap></span>
+<button class='chip acc' id=all></button></div>
+<div id=wrap><div id=grid></div><div id=empty><div id=emptyText></div><button class='btn fill' id=emptyBtn style='flex:none;margin:0;padding:0 24px'></button></div></div>
+<div class=bottom><div class=row><button class=sub id=status></button><button class='chip acc' id=stop hidden></button></div><div id=bar hidden><i></i></div>
+<div class=actions><button class=btn id=others></button><button class=btn id=textBtn></button><button class='btn fill' id=send></button></div></div>
+<input type=file id=media accept='image/*,video/*' multiple hidden><input type=file id=other multiple hidden>
 <script>
-var S=WORDS,$=function(id){return document.getElementById(id)},last='',busy=false,current=null,stopped=false,known=null,lastNote='';
-document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=S[e.dataset.t]});
-$('computer').textContent=COMPUTER;$('text').placeholder=S.hint;
-function say(t){$('status').textContent=t}
-function log(t){var h=[];try{h=JSON.parse(localStorage.h||'[]')}catch(e){}
-if(t){h.unshift(new Date().toTimeString().slice(0,5)+'  '+t);h=h.slice(0,30);try{localStorage.h=JSON.stringify(h)}catch(e){}}
-$('historyBox').hidden=!h.length;$('history').textContent='';h.forEach(function(x){var d=document.createElement('div');d.textContent=x;$('history').appendChild(d)})}
-$('clear').onclick=function(){try{localStorage.removeItem('h')}catch(e){}log()};log();
-$('stop').onclick=function(){stopped=true;if(current)current.abort()};
+var S=WORDS,$=function(i){return document.getElementById(i)},items=[],filter=0,busy=false,current=null,stopped=false,uid=0,
+known=null,lastNote='',lastState='',state={note:'',files:[]},theme='0',press=null,hist=[];
+try{theme=localStorage.theme||'0';hist=JSON.parse(localStorage.h||'[]')}catch(e){}
+function keep(k,v){try{localStorage[k]=v}catch(e){}}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function size(n){return n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toFixed(1)+' MB'}
-function send(url,body,progress){return new Promise(function(done,fail){var x=new XMLHttpRequest();current=x;x.open('POST',url);
-x.onabort=function(){fail(S.cancelled)};
-if(progress)x.upload.onprogress=progress;x.onload=function(){x.status==200?done():fail(x.status==403?S.declined:S.failed)};
-x.onerror=function(){fail(S.failed)};x.send(body)})}
-$('files').onchange=async function(){var list=Array.from(this.files);this.value='';if(!list.length||busy)return;busy=true;
-var total=list.reduce(function(a,f){return a+f.size},0),done=0,batch=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-var q='batch='+batch+'&count='+list.length+'&total='+total,started=Date.now(),sentFiles=0;stopped=false;$('bar').hidden=false;$('stop').hidden=false;
-try{say(S.sending+'0/'+list.length);await send('ask?'+q+'&name='+encodeURIComponent(list[0].name),null);
-for(var i=0;i<list.length;i++){var f=list[i],head=S.sending+(i+1)+'/'+list.length;if(stopped)throw S.cancelled;say(head);
+function applyTheme(){var r=document.documentElement;if(theme=='1')r.dataset.theme='light';else if(theme=='2')r.dataset.theme='dark';else delete r.dataset.theme;
+var dark=theme=='2'||(theme!='1'&&matchMedia('(prefers-color-scheme:dark)').matches);$('tc').content=dark?'#101412':'#F6F8F6'}
+function dialog(title,body,buttons){var back=el('div','back'),box=el('div','dlg');if(title)box.appendChild(el('h2','',title));
+if(typeof body=='string')box.appendChild(el('div','msg',body));else if(body)box.appendChild(body);
+var row=el('div','dbtn');buttons.forEach(function(b){var x=el('button','tbtn',b[0]);x.onclick=function(){back.remove();if(b[1])b[1]()};row.appendChild(x)});
+box.appendChild(row);back.appendChild(box);back.onclick=function(e){if(e.target==back)back.remove()};document.body.appendChild(back);return back}
+function say(t){$('status').textContent=t}
+function log(t){if(t){hist.unshift(new Date().toTimeString().slice(0,5)+'  '+t);hist=hist.slice(0,40);keep('h',JSON.stringify(hist))}}
+$('settings').textContent=S.settings;$('history').textContent=S.history;$('toCap').textContent=S.to;$('computer').textContent=COMPUTER;
+$('f0').textContent=S.all;$('f1').textContent=S.photos;$('f2').textContent=S.videos;$('others').textContent=S.others;$('textBtn').textContent=S.text;
+$('stop').textContent=S.cancel;$('fromCap').textContent=S.from.toUpperCase();$('emptyText').textContent=S.empty;$('emptyBtn').textContent=S.pick;
+say(S.tip);applyTheme();
+$('history').onclick=function(){dialog(S.history,hist.length?hist.join('\n\n'):S.nothing,[[S.close]])};
+$('status').onclick=$('history').onclick;
+$('settings').onclick=function(){var names=[S.themeFollow,S.themeLight,S.themeDark],body=el('div');
+names.forEach(function(n,i){var b=el('button','choice'+(theme==i?' on':''),n);b.onclick=function(){theme=String(i);keep('theme',theme);applyTheme();d.remove()};body.appendChild(b)});
+body.appendChild(el('div','sub',S.version+VERSION));var d=dialog(S.appearance,body,[[S.close]])};
+function find(id){for(var i=0;i<items.length;i++)if(items[i].id==id)return items[i]}
+function shown(it){return filter==0||(filter==1&&it.kind=='image')||(filter==2&&it.kind=='video')}
+function paint(it){if(it.cell)it.cell.classList.toggle('sel',it.sel)}
+function set(id,v){var it=find(id);if(it&&it.sel!=v){it.sel=v;paint(it);update()}}
+function render(){var g=$('grid');g.textContent='';items.forEach(function(it){if(!shown(it))return;if(!it.cell){var c=el('div','cell'+(it.sel?' sel':''));c.dataset.id=it.id;
+if(it.kind=='image'){var im=new Image();im.src=it.url;im.decoding='async';im.alt='';c.appendChild(im)}
+else if(it.kind=='video'){var v=document.createElement('video');v.src=it.url+'#t=0.1';v.preload='metadata';v.muted=true;v.playsInline=true;c.appendChild(v);c.appendChild(el('div','play','▶'))}
+else{var d=el('div','doc'),x=(it.file.name.split('.').pop()||'').slice(0,5).toUpperCase();d.appendChild(el('b','',x));d.appendChild(el('span','',it.file.name));c.appendChild(d)}
+c.appendChild(el('div','check','✓'));it.cell=c}g.appendChild(it.cell)});
+['f0','f1','f2'].forEach(function(k,i){$(k).classList.toggle('on',filter==i)});update()}
+function update(){var sel=items.filter(function(i){return i.sel}),vis=items.filter(shown);
+$('send').textContent=sel.length?S.sendN+sel.length+S.files:S.pick;
+$('all').textContent=vis.length&&vis.every(function(i){return i.sel})?S.clearSel:S.selectAll;$('all').hidden=!vis.length;
+$('empty').hidden=items.length>0;$('grid').hidden=!items.length;if(!busy)$('send').disabled=false}
+function add(files){Array.from(files).forEach(function(f){var kind=/^image\//.test(f.type)||/\.(jpe?g|png|gif|webp|heic|heif)$/i.test(f.name)?'image':/^video\//.test(f.type)||/\.(mp4|mov|m4v|webm)$/i.test(f.name)?'video':'file';
+items.push({id:++uid,file:f,kind:kind,url:kind=='file'?'':URL.createObjectURL(f),sel:true})});render()}
+function drop(ids){items=items.filter(function(it){if(ids.indexOf(it.id)<0)return true;if(it.url)URL.revokeObjectURL(it.url);return false});render()}
+$('media').onchange=function(){add(this.files);this.value=''};$('other').onchange=function(){add(this.files);this.value=''};
+$('others').onclick=function(){$('other').click()};$('emptyBtn').onclick=function(){$('media').click()};
+['f0','f1','f2'].forEach(function(k,i){$(k).onclick=function(){filter=i;render()}});
+$('all').onclick=function(){var vis=items.filter(shown),v=!vis.every(function(i){return i.sel});vis.forEach(function(i){i.sel=v;paint(i)});update()};
+var g=$('grid');
+g.onclick=function(e){var c=e.target.closest('.cell');if(c){var it=find(c.dataset.id);set(it.id,!it.sel)}};
+// Giữ rồi kéo để chọn nhiều, như trong app
+g.addEventListener('touchstart',function(e){var c=e.target.closest('.cell');if(!c||e.touches.length!=1)return;var t=e.touches[0],p=press={x:t.clientX,y:t.clientY,drag:false};
+p.timer=setTimeout(function(){p.drag=true;p.value=!find(c.dataset.id).sel;set(c.dataset.id,p.value);if(navigator.vibrate)navigator.vibrate(10)},350)},{passive:true});
+g.addEventListener('touchmove',function(e){var p=press;if(!p)return;var t=e.touches[0];
+if(!p.drag){if(Math.abs(t.clientX-p.x)+Math.abs(t.clientY-p.y)>10){clearTimeout(p.timer);press=null}return}
+e.preventDefault();var u=document.elementFromPoint(t.clientX,t.clientY),c=u&&u.closest&&u.closest('.cell');if(c)set(c.dataset.id,p.value)},{passive:false});
+function endPress(e){var p=press;press=null;if(!p)return;clearTimeout(p.timer);if(p.drag&&e.cancelable)e.preventDefault()}
+g.addEventListener('touchend',endPress,{passive:false});g.addEventListener('touchcancel',endPress,{passive:true});
+function send(url,body,progress){return new Promise(function(done,fail){var x=new XMLHttpRequest();current=x;x.open('POST',url);x.onabort=function(){fail(S.cancelled)};
+if(progress)x.upload.onprogress=progress;x.onload=function(){x.status==200?done():fail(x.status==403?S.declined:S.failed)};x.onerror=function(){fail(S.failed)};x.send(body)})}
+function busyUi(on){busy=on;$('stop').hidden=!on;$('bar').hidden=!on;$('bar').firstChild.style.width='0';$('send').style.opacity=on?.5:1}
+async function upload(list){var total=list.reduce(function(a,i){return a+i.file.size},0),done=0,sentIds=[],started=Date.now(),
+batch=Date.now().toString(36)+Math.random().toString(36).slice(2,8),q='batch='+batch+'&count='+list.length+'&total='+total;stopped=false;busyUi(true);
+try{say(S.sending+'0/'+list.length);await send('ask?'+q+'&name='+encodeURIComponent(list[0].file.name),null);
+for(var i=0;i<list.length;i++){var f=list[i].file,head=S.sending+(i+1)+'/'+list.length;if(stopped)throw S.cancelled;say(head);
 await send('up?'+q+'&name='+encodeURIComponent(f.name),f,function(e){var moved=done+e.loaded,speed=moved/Math.max((Date.now()-started)/1000,.1),
-left=Math.ceil(Math.max(total-moved,0)/Math.max(speed,1));$('bar').value=total?moved/total:0;
+left=Math.ceil(Math.max(total-moved,0)/Math.max(speed,1));$('bar').firstChild.style.width=Math.min(100,total?moved*100/total:0)+'%';
 say(head+' · '+Math.min(100,Math.floor(total?moved*100/total:0))+'% · '+size(speed)+S.left+Math.floor(left/60)+':'+('0'+left%60).slice(-2))});
-done+=f.size;sentFiles++;log(S.sent+f.name)}
-say(S.sent+list.length+' file')}catch(e){say(e);log(e+' ('+sentFiles+'/'+list.length+')')}
-current=null;$('bar').hidden=true;$('stop').hidden=true;$('bar').value=0;busy=false};
-$('sendText').onclick=async function(){var t=$('text').value;if(!t)return;
-try{await send('text',t);$('text').value='';say(S.textSent);log(S.textSent)}catch(e){say(e)}};
-$('copy').onclick=function(){var n=$('note');n.focus();n.setSelectionRange(0,n.value.length);document.execCommand('copy');say(S.copied)};
-function link(text,href){var a=document.createElement('a');a.textContent=text;a.href=href;return a}
-function show(state){$('noteBox').hidden=!state.note;$('note').value=state.note;var list=$('list');list.textContent='';var images=false;
-var found=(state.note||'').match(/https?:\/\/[^\s]+/i);$('open').hidden=!found;if(found)$('open').href=found[0];
-var news=known!==null&&(state.note!==lastNote&&!!state.note||state.files.some(function(f){return !known[f.id]}));
-var before=known;known={};state.files.forEach(function(f){known[f.id]=1});lastNote=state.note;
-if(news){say(S.fresh);log(S.fresh);if(document.hidden)document.title='● LanShare'}
-state.files.slice().reverse().forEach(function(f){var row=document.createElement('div');row.className='row'+(before&&!before[f.id]?' fresh':'');var name=document.createElement('div');name.className='name';
-name.textContent=f.name;var info=document.createElement('div');info.className='sub';
-info.textContent=size(f.size);name.appendChild(info);row.appendChild(name);
-var url='file/'+f.id+'/'+encodeURIComponent(f.name);if(f.image){images=true;row.appendChild(link(S.view,url+'?view=1'))}
-row.appendChild(link(S.download,url));list.appendChild(row)});$('hold').hidden=!images;$('empty').hidden=!!(state.note||state.files.length)}
-async function poll(){try{var r=await fetch('state');if(!r.ok)throw 0;var t=await r.text();if(t!==last){last=t;show(JSON.parse(t))}
-if($('status').textContent===S.lost)say('')}catch(e){if(!busy)say(S.lost)}setTimeout(poll,3000)}
+done+=f.size;sentIds.push(list[i].id);log(S.sent+f.name)}
+say(S.sent+list.length+S.files)}catch(e){say(e);log(e+' ('+sentIds.length+'/'+list.length+')')}
+current=null;busyUi(false);drop(sentIds)}
+$('stop').onclick=function(){stopped=true;if(current)current.abort()};
+$('send').onclick=function(){if(busy)return;var list=items.filter(function(i){return i.sel});if(!list.length){$('media').click();return}
+var total=list.reduce(function(a,i){return a+i.file.size},0);
+dialog(S.sendN+list.length+S.files+' ('+size(total)+')?',S.receiver+COMPUTER,[[S.cancel],[S.send,function(){upload(list)}]])};
+$('textBtn').onclick=function(){var t=el('textarea');t.placeholder=S.textHint;
+dialog(S.sendText,t,[[S.cancel],[S.send,async function(){var v=t.value;if(!v)return;try{await send('text',v);say(S.textSent);log(S.textSent)}catch(e){say(e)}}]]);t.focus()};
+function link(text,href){var a=el('a','',text);a.href=href;return a}
+function laptop(){var body=el('div'),found=(state.note||'').match(/https?:\/\/[^\s]+/i);
+if(state.note){var n=el('textarea');n.readOnly=true;n.value=state.note;body.appendChild(n);var row=el('div','dbtn'),c=el('button','tbtn',S.copy);
+c.onclick=function(){n.focus();n.setSelectionRange(0,n.value.length);document.execCommand('copy');say(S.copied)};row.appendChild(c);
+if(found){var o=link(S.openLink,found[0]);o.className='tbtn';o.target='_blank';o.rel='noreferrer';o.style.textDecoration='none';row.appendChild(o)}body.appendChild(row)}
+var images=false;state.files.slice().reverse().forEach(function(f){var row=el('div','item'),url='file/'+f.id+'/'+encodeURIComponent(f.name);
+if(f.image){images=true;var im=new Image();im.src=url+'?view=1';im.alt='';row.appendChild(im)}
+var name=el('div','name',f.name);name.appendChild(el('div','sub',size(f.size)));row.appendChild(name);
+if(f.image)row.appendChild(link(S.view,url+'?view=1'));row.appendChild(link(S.download,url));body.appendChild(row)});
+if(images)body.appendChild(el('div','sub',S.hold));return body}
+$('from').onclick=function(){$('from').classList.remove('new');dialog(S.from,laptop(),[[S.close]])};
+function show(next){var news=known!==null&&((next.note!==lastNote&&!!next.note)||next.files.some(function(f){return !known[f.id]}));
+state=next;known={};next.files.forEach(function(f){known[f.id]=1});lastNote=next.note;
+$('from').hidden=!(next.note||next.files.length);$('fromSub').textContent=(next.files.length?next.files.length+S.files:'')+(next.files.length&&next.note?' · ':'')+(next.note?S.text:'');
+if(news){$('from').classList.add('new');say(S.fresh);log(S.fresh);if(document.hidden)document.title='● LanShare'}}
+async function poll(){try{var r=await fetch('state');if(!r.ok)throw 0;var t=await r.text();$('dot').classList.remove('off');if(t!==lastState){lastState=t;show(JSON.parse(t))}}
+catch(e){$('dot').classList.add('off');if(!busy)say(S.lost)}setTimeout(poll,3000)}
 document.onvisibilitychange=function(){if(!document.hidden)document.title='LanShare'};
-poll();
+render();poll();
 </script></html>";
 }
