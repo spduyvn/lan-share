@@ -13,12 +13,12 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("6.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.5.0.0")]
 [assembly: System.Reflection.AssemblyTitle("LanShare")]
 
 class LanShare : Form
 {
-    public const string Version = "6.4";
+    public const string Version = "6.5";
     const int HotkeyId = 1, WmHotkey = 0x0312;
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -1059,6 +1059,53 @@ class LanShare : Form
         catch (Exception e) { Say(L.T("Không nhận file được: ") + e.Message); }
     }
 
+    // Một đợt gửi nhiều file chỉ báo một lần
+    class BatchNotice
+    {
+        public int Done, Count;
+        public string Sender, Path;
+        public System.Threading.Timer Timer;
+    }
+
+    const int BatchWait = 15000; // không có file mới sau từng này thì coi như đợt gửi đã dừng
+    readonly Dictionary<string, BatchNotice> batches = new Dictionary<string, BatchNotice>();
+
+    void CountInBatch(Received got)
+    {
+        lock (batches)
+        {
+            BatchNotice batch;
+            if (!batches.TryGetValue(got.BatchId, out batch))
+            {
+                batch = batches[got.BatchId] = new BatchNotice { Count = got.Count, Sender = got.Sender };
+                batch.Timer = new System.Threading.Timer(state => ShowBatch((BatchNotice)state), batch, Timeout.Infinite, Timeout.Infinite);
+            }
+            batch.Done = Math.Min(batch.Done + 1, batch.Count);
+            if (got.Path != null) batch.Path = got.Path;
+            batch.Timer.Change(batch.Done == batch.Count ? 0 : BatchWait, Timeout.Infinite);
+        }
+    }
+
+    void ShowBatch(BatchNotice batch)
+    {
+        bool busy;
+        lock (jobs) busy = jobs.Count > 0;
+        string files, path;
+        lock (batches)
+        {
+            if (batch.Done < batch.Count && busy)
+            {
+                batch.Timer.Change(BatchWait, Timeout.Infinite);
+                return;
+            }
+            files = (batch.Done < batch.Count ? batch.Done + "/" + batch.Count : batch.Count.ToString()) + L.T(" file");
+            path = batch.Path;
+        }
+        if (path == null) return;
+        Balloon(L.T("Đã nhận từ ") + batch.Sender, files + "\n" + L.T("Bấm để mở"),
+            () => Process.Start("explorer.exe", "/select,\"" + path + "\""));
+    }
+
     void Deliver(Received got)
     {
         if (got.Kind == Proto.Pair)
@@ -1080,10 +1127,8 @@ class LanShare : Form
             var name = Path.GetFileName(got.Path);
             Say(L.T("Đã nhận ") + name);
             var path = got.Path;
-            // Một file thì mở file, gửi cả loạt thì mở thư mục chứa
-            Action click = () => OpenFile(path);
-            if (got.Count > 1) click = () => Process.Start("explorer.exe", "/select,\"" + path + "\"");
-            Balloon(L.T("Đã nhận từ ") + got.Sender, name + "\n" + L.T("Bấm để mở"), click);
+            if (got.Count > 1) CountInBatch(got);
+            else Balloon(L.T("Đã nhận từ ") + got.Sender, name + "\n" + L.T("Bấm để mở"), () => OpenFile(path));
             return;
         }
         Ui(() =>
@@ -1095,6 +1140,7 @@ class LanShare : Form
             }
             catch (Exception e) { Say(L.T("Không chép được vào clipboard: ") + e.Message); }
         });
+        if (got.Count > 1) CountInBatch(got); // đoạn chữ gửi kèm file cũng tính vào đợt
         var preview = got.Text.Length > 120 ? got.Text.Substring(0, 120) + "..." : got.Text;
         var link = FirstLink(got.Text);
         Action open = null;

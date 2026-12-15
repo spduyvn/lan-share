@@ -1,5 +1,6 @@
 package vn.spduy.lanshare;
 
+import android.app.DownloadManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -68,6 +69,9 @@ final class Node {
     private static final String CHANNEL_STATUS = "status", CHANNEL_RECEIVED = "received";
     private static final int BROWSE_LIMIT = 1000;
     private static Node instance;
+    /** Chờ bao lâu không có file mới thì coi như đợt gửi đã dừng. */
+    private static final long BATCH_WAIT = 15000;
+    private final Map<String, BatchNotice> batches = new HashMap<>();
     /** Đường link http/https, không lấy dấu câu dính ở cuối. */
     private static final Pattern LINK =
             Pattern.compile("https?://[^\\s<>\"]*[^\\s<>\".,;:!?)\\]}']", Pattern.CASE_INSENSITIVE);
@@ -279,6 +283,43 @@ final class Node {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         Notification note = note(title, text + "\n" + Lang.t("Chạm để mở")).setContentIntent(view(open)).build();
         notifications.notify(notificationId++, note);
+    }
+
+    /** Một đợt gửi nhiều file chỉ báo một lần. */
+    private final class BatchNotice implements Runnable {
+        final int id = notificationId++;
+        final int count;
+        final String sender;
+        int done;
+
+        BatchNotice(Proto.Received got) {
+            count = got.count;
+            sender = got.sender;
+        }
+
+        /** Chạy khi đủ file, hoặc khi đợt gửi dừng giữa chừng. */
+        public void run() {
+            if (done < count && busy()) {
+                main.postDelayed(this, BATCH_WAIT);
+                return;
+            }
+            String files = (done < count ? done + "/" + count : String.valueOf(count)) + Lang.t(" file");
+            Intent open = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+            notifications.notify(id, note(Lang.t("Đã nhận từ ") + sender, files + "\n" + Lang.t("Chạm để mở"))
+                    .setContentIntent(view(open))
+                    .setOnlyAlertOnce(true)
+                    .build());
+        }
+    }
+
+    /** Đếm một mục của đợt gửi; chỉ gọi trên luồng giao diện. */
+    private void countInBatch(Proto.Received got) {
+        BatchNotice batch = batches.get(got.batchId);
+        if (batch == null) batches.put(got.batchId, batch = new BatchNotice(got));
+        main.removeCallbacks(batch);
+        batch.done = Math.min(batch.done + 1, batch.count);
+        if (batch.done == batch.count) batch.run();
+        else main.postDelayed(batch, BATCH_WAIT);
     }
 
     /** Văn bản có đường link thì thêm nút mở bằng trình duyệt. */
@@ -719,8 +760,9 @@ final class Node {
                     else if (got.text != null) deliverText(got);
                     else {
                         say(Lang.t("Đã nhận ") + got.path);
-                        popupFile(Lang.t("Đã nhận từ ") + got.sender, got.path, downloads.uri);
+                        if (got.count <= 1) popupFile(Lang.t("Đã nhận từ ") + got.sender, got.path, downloads.uri);
                         main.post(() -> {
+                            if (got.count > 1) countInBatch(got);
                             if (listener != null) listener.received();
                         });
                         if (got.path.equals("LanShare.apk")) offerUpdate(downloads.uri);
@@ -737,6 +779,7 @@ final class Node {
 
     private void deliverText(Proto.Received got) {
         main.post(() -> {
+            if (got.count > 1) countInBatch(got); // đoạn chữ gửi kèm file cũng tính vào đợt
             context.getSystemService(ClipboardManager.class)
                     .setPrimaryClip(ClipData.newPlainText("LanShare", got.text));
             say(Lang.t("Văn bản từ ") + got.sender + Lang.t(" đã vào clipboard: ") + got.text);
